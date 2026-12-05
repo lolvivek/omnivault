@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react'
  *
  *   #/home                    overview dashboard
  *   #/app                     chat workspace
+ *   #/tasks                   agent tasks and their execution logs
  *   #/settings                chat, with the settings dialog open
  *   #/settings/models         model keys page
  *   #/settings/memory         memory page
@@ -18,6 +19,7 @@ export const ROUTES = {
   signIn: '#/signin',
   home: '#/home',
   vault: '#/app',
+  tasks: '#/tasks',
   settings: '#/settings',
   models: '#/settings/models',
   memory: '#/settings/memory',

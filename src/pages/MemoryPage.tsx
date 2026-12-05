@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import type { MemoryDocument, MemorySource } from '../../shared/api-types'
 import { useAuth } from '../auth/AuthProvider'
 import { AppShell } from '../components/AppShell'
+import { StructuredMemorySection } from '../components/StructuredMemory'
 import { addMemory, deleteMemory, listMemory } from '../lib/storage'
 
 const SOURCE_LABELS: Record<MemorySource, string> = {
@@ -80,6 +81,8 @@ export function MemoryPage() {
   return (
     <AppShell title="Memory" back>
       <div className="settings-page">
+        <StructuredMemorySection />
+
         <section className="card">
           <p className="eyebrow">Storage → memory</p>
           <h1>Files the assistant reads</h1>

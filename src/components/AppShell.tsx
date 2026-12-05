@@ -2,12 +2,14 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { goBack, navigate, ROUTES, useRoute } from '../lib/route'
 import { AccountMenu } from './AccountMenu'
 import { CommandPalette, openCommandPalette } from './CommandPalette'
+import { NotificationBell } from './NotificationBell'
 
-type IconName = 'home' | 'chat' | 'memory' | 'plug' | 'folder' | 'skills' | 'settings'
+type IconName = 'home' | 'chat' | 'tasks' | 'memory' | 'plug' | 'folder' | 'skills' | 'settings'
 
 const ICON_PATHS: Record<IconName, string> = {
   home: 'M4 10.5 12 4l8 6.5M6 9.8V19a1 1 0 0 0 1 1h3.5v-5h3V20H17a1 1 0 0 0 1-1V9.8',
   chat: 'M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v7a2.5 2.5 0 0 1-2.5 2.5H9l-5 4v-4.2A2.5 2.5 0 0 1 4 13.5Z',
+  tasks: 'M4 6.5 5.8 8.3 8.6 5.2M4 12.5 5.8 14.3 8.6 11.2M4 18.5 5.8 20.3 8.6 17.2M12 7h8M12 13h8M12 19h5',
   memory: 'M5 4.5h11a3 3 0 0 1 3 3V20H8a3 3 0 0 1-3-3Z M8 20a3 3 0 0 1 0-6h11',
   plug: 'M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-6 6 6 6 0 0 1-6-6Z M12 17v4',
   folder:
@@ -32,9 +34,18 @@ interface NavEntry {
   icon: IconName
 }
 
+/** The bottom bar keeps four destinations; Tasks lives in the sidebar list. */
 const PRIMARY_NAV: NavEntry[] = [
   { key: 'home', label: 'Home', href: ROUTES.home, icon: 'home' },
   { key: 'workspace', label: 'Workspace', href: ROUTES.vault, icon: 'chat' },
+  { key: 'memory', label: 'Memory', href: ROUTES.memory, icon: 'memory' },
+  { key: 'connectors', label: 'Connectors', href: ROUTES.connectors, icon: 'plug' },
+]
+
+const SIDEBAR_NAV: NavEntry[] = [
+  { key: 'home', label: 'Home', href: ROUTES.home, icon: 'home' },
+  { key: 'workspace', label: 'Workspace', href: ROUTES.vault, icon: 'chat' },
+  { key: 'tasks', label: 'Tasks', href: ROUTES.tasks, icon: 'tasks' },
   { key: 'memory', label: 'Memory', href: ROUTES.memory, icon: 'memory' },
   { key: 'connectors', label: 'Connectors', href: ROUTES.connectors, icon: 'plug' },
 ]
@@ -48,6 +59,7 @@ const COLLAPSE_KEY = 'omnivault:sidebar'
 
 function routeKey(route: string): string {
   if (route === ROUTES.home) return 'home'
+  if (route === ROUTES.tasks) return 'tasks'
   if (route === ROUTES.models) return 'models'
   if (route === ROUTES.memory) return 'memory'
   if (route === ROUTES.connectors) return 'connectors'
@@ -129,7 +141,7 @@ export function AppShell({ title, variant = 'page', back, actions, sidebarSlot, 
   const nav = (
     <nav className="shell-nav" aria-label="Primary">
       <ul>
-        {PRIMARY_NAV.map((entry) => (
+        {SIDEBAR_NAV.map((entry) => (
           <li key={entry.key}>
             <button
               type="button"
@@ -265,6 +277,7 @@ export function AppShell({ title, variant = 'page', back, actions, sidebarSlot, 
 
           <div className="shell-actions">
             {actions}
+            <NotificationBell />
             <button
               type="button"
               className="icon-button palette-toggle"

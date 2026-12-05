@@ -18,11 +18,13 @@ const ConnectorsPage = lazy(() =>
   import('./pages/ConnectorsPage').then((module) => ({ default: module.ConnectorsPage })),
 )
 const SkillsPage = lazy(() => import('./pages/SkillsPage').then((module) => ({ default: module.SkillsPage })))
+const TasksPage = lazy(() => import('./pages/TasksPage').then((module) => ({ default: module.TasksPage })))
 
 /** Routes that need a session. `#/settings` is the chat with its dialog open. */
 const SIGNED_IN_ROUTES: string[] = [
   ROUTES.home,
   ROUTES.vault,
+  ROUTES.tasks,
   ROUTES.settings,
   ROUTES.models,
   ROUTES.memory,
@@ -48,6 +50,7 @@ function BootScreen({ label }: { label: string }) {
  *  opening and closing it never remounts the chat. */
 function screenFor(route: string): string {
   if (route === ROUTES.home) return 'home'
+  if (route === ROUTES.tasks) return 'tasks'
   if (route === ROUTES.models) return 'models'
   if (route === ROUTES.memory) return 'memory'
   if (route === ROUTES.projects) return 'projects'
@@ -63,12 +66,15 @@ export function App() {
   // Client-side route guard. This is a usability layer only: the API and the
   // database still enforce authentication on every request. A redirect replaces
   // the current entry, so pressing Back never lands on a guarded screen.
+  //
+  // While the session is still being read, the answer is unknown, so nothing is
+  // redirected: redirecting here would turn every deep link into `#/home`.
   useEffect(() => {
-    if (!configured) return
+    if (!configured || loading) return
     const signedIn = Boolean(session)
     if (!signedIn && route !== ROUTES.signIn) replaceRoute(ROUTES.signIn)
     else if (signedIn && !SIGNED_IN_ROUTES.includes(route)) replaceRoute(ROUTES.home)
-  }, [configured, route, session])
+  }, [configured, loading, route, session])
 
   if (!configured) return <SetupNotice problem={configProblem} />
   if (loading) return <BootScreen label="Checking your session…" />
@@ -82,6 +88,11 @@ export function App() {
       {screen === 'home' ? (
         <Suspense fallback={<BootScreen label="Opening your overview…" />}>
           <HomePage />
+        </Suspense>
+      ) : null}
+      {screen === 'tasks' ? (
+        <Suspense fallback={<BootScreen label="Loading your tasks…" />}>
+          <TasksPage />
         </Suspense>
       ) : null}
       {screen === 'models' ? (

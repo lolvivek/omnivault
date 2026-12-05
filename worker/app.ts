@@ -1,3 +1,28 @@
+import { isPermissionLevel } from '../shared/agent-types'
+import {
+  createStructuredMemory,
+  deleteStructuredMemory,
+  listStructuredMemories,
+  setMemoryPaused,
+  updateStructuredMemory,
+} from './routes/memory'
+import { clearNotifications, listNotifications, markAllRead, markRead } from './routes/notifications'
+import {
+  cancelTask,
+  createTask,
+  decideTaskApproval,
+  deleteTask,
+  getTask,
+  listTasks,
+  pauseTask,
+  retryTask,
+  runTaskNow,
+} from './routes/tasks'
+import { stepBudget } from './security/permissions'
+// One PostgREST path and one error class, shared with every route module, so a
+// database failure is recognised by the router's error handling.
+import { PostgrestError, rest } from './services/supabase-rest'
+import { toolsForLevel } from './services/tool-registry'
 import { verifyAccessToken, type VerifiedUser } from './verify-token'
 import { resolveSupabaseConfig } from '../shared/supabase-config'
 import { findModelProvider, MODEL_PROVIDERS } from '../shared/providers'
@@ -124,17 +149,6 @@ interface StoredKaggleConnection {
   token_hint: string
 }
 
-class PostgrestError extends Error {
-  readonly status: number
-  readonly detail: string
-
-  constructor(status: number, detail: string) {
-    super(`PostgREST responded with ${status}`)
-    this.status = status
-    this.detail = detail
-  }
-}
-
 /**
  * Headers every API response carries. The Worker answers JSON and SSE only, so
  * a policy of `default-src 'none'` costs nothing and removes the app's API
@@ -236,39 +250,6 @@ function isAllowedEndpoint(value: string): boolean {
 
 function isTextMime(mimeType: string): boolean {
   return mimeType.startsWith('text/') || mimeType === 'application/json'
-}
-
-/**
- * Calls PostgREST with the *caller's* access token, so Row Level Security is
- * always in force. No service-role key is used by this backend.
- */
-async function rest(
-  env: ConfiguredEnv,
-  token: string,
-  path: string,
-  init: RequestInit = {},
-): Promise<unknown> {
-  const base = env.SUPABASE_URL.replace(/\/+$/, '')
-  const response = await fetch(`${base}/rest/v1/${path}`, {
-    ...init,
-    headers: {
-      apikey: env.SUPABASE_ANON_KEY,
-      Authorization: `Bearer ${token}`,
-      Accept: 'application/json',
-      ...(init.body ? { 'Content-Type': 'application/json' } : {}),
-      ...(init.headers ?? {}),
-    },
-  })
-
-  if (!response.ok) {
-    const detail = await response.text()
-    throw new PostgrestError(response.status, detail.slice(0, 500))
-  }
-
-  if (response.status === 204) return null
-  const text = await response.text()
-  if (text.length === 0) return null
-  return JSON.parse(text)
 }
 
 async function readJsonObject(request: Request): Promise<Record<string, unknown> | Response> {
@@ -1037,6 +1018,31 @@ async function memoryForPrompt(env: ConfiguredEnv, token: string, user: Verified
   return parts.join('\n\n')
 }
 
+/**
+ * The durable facts saved on the Memory page, added to the system prompt.
+ * Expired rows are dropped and the whole block is capped, so memory can never
+ * crowd out the conversation.
+ */
+async function structuredMemoryForPrompt(
+  env: ConfiguredEnv,
+  token: string,
+  user: VerifiedUser,
+): Promise<string> {
+  const rows = (await rest(
+    env,
+    token,
+    `assistant_memories?user_id=eq.${encodeURIComponent(user.id)}&select=title,body,category,expires_at&order=importance.desc,updated_at.desc&limit=20`,
+  )) as Array<{ title: string; body: string; category: string; expires_at: string | null }>
+
+  const now = Date.now()
+  return rows
+    .filter((row) => !row.expires_at || Date.parse(row.expires_at) > now)
+    .slice(0, 10)
+    .map((row) => `- [${row.category}] ${row.title}: ${row.body.slice(0, 400)}`)
+    .join('\n')
+    .slice(0, 3000)
+}
+
 // ---------------------------------------------------------------------------
 // Chat
 // ---------------------------------------------------------------------------
@@ -1428,6 +1434,9 @@ async function sendChatMessage(
     const turns = await buildTurns(env, token, threadId)
     // Memory is additive: if the table is missing or unreadable, the chat still runs.
     const memory = await memoryForPrompt(env, token, user).catch(() => '')
+    // Facts the account chose to keep sit in front of the file snapshots.
+    const structured = await structuredMemoryForPrompt(env, token, user).catch(() => '')
+    const combinedMemory = [structured, memory].filter((part) => part.length > 0).join('\n\n')
     let projectInstructions = ''
     if (thread.project_id) {
       const projectRows = (await rest(
@@ -1441,7 +1450,7 @@ async function sendChatMessage(
       provider,
       buildChatMessages(
         turns,
-        memory,
+        combinedMemory,
         projectInstructions,
         skill?.instructions,
         agentAccessInstructions(accessLevel),
@@ -1546,6 +1555,19 @@ const PROJECT_ROUTE = /^\/api\/projects\/([0-9a-fA-F-]{36})$/
 const PLATFORM_MODEL_ROUTE = '/api/chat/provider/platform/active'
 const KAGGLE_QUOTA_ROUTE = '/api/integrations/kaggle/quota'
 
+/** Agent, task, memory and notification surfaces added in 2.0. */
+const TASK_ROUTE = /^\/api\/tasks\/([0-9a-fA-F-]{36})(?:\/(run|approval|cancel|pause|retry))?$/
+const MEMORY_RECORD_ROUTE = /^\/api\/memory\/records\/([0-9a-fA-F-]{36})$/
+const NOTIFICATION_READ_ROUTE = /^\/api\/notifications\/([0-9a-fA-F-]{36})\/read$/
+const AGENT_PATHS = [
+  '/api/agent',
+  '/api/tasks',
+  '/api/memory/records',
+  '/api/memory/paused',
+  '/api/notifications',
+  '/api/notifications/read-all',
+]
+
 const PROTECTED_PATHS = [
   '/api/me',
   '/api/settings',
@@ -1588,10 +1610,14 @@ async function handleRoute(request: Request, env: ApiEnv): Promise<Response> {
 
   if (
     !PROTECTED_PATHS.includes(pathname) &&
+    !AGENT_PATHS.includes(pathname) &&
     !isChatPath(pathname) &&
     !PROVIDER_KEY_ROUTE.test(pathname) &&
     !MEMORY_ROUTE.test(pathname) &&
-    !PROJECT_ROUTE.test(pathname)
+    !PROJECT_ROUTE.test(pathname) &&
+    !TASK_ROUTE.test(pathname) &&
+    !MEMORY_RECORD_ROUTE.test(pathname) &&
+    !NOTIFICATION_READ_ROUTE.test(pathname)
   ) {
     return json({ error: 'not_found' }, 404)
   }
@@ -1674,6 +1700,93 @@ async function handleRoute(request: Request, env: ApiEnv): Promise<Response> {
     if (memoryMatch) {
       if (method === 'DELETE') return await deleteMemory(configured, token, user, memoryMatch[1])
       return methodNotAllowed(['DELETE'])
+    }
+
+    // ---------------------------------------------------------------------
+    // Agent mode, tasks, structured memory and notifications
+    // ---------------------------------------------------------------------
+
+    if (pathname === '/api/agent') {
+      if (method !== 'GET') return methodNotAllowed(['GET'])
+      const requested = Number(url.searchParams.get('level') ?? '1')
+      const level = isPermissionLevel(requested) ? requested : 1
+      const savedKeys = (await rest(
+        configured,
+        token,
+        `user_ai_keys?user_id=eq.${encodeURIComponent(user.id)}&select=id&limit=1`,
+      )) as Array<{ id: string }>
+
+      return json({
+        tools: toolsForLevel(level),
+        maxSteps: stepBudget(level),
+        modelConfigured: Boolean((env.OPENAI_API_KEY ?? '').trim()) || savedKeys.length > 0,
+      })
+    }
+
+    if (pathname === '/api/tasks') {
+      if (method === 'GET') return await listTasks(configured, token, user.id)
+      if (method === 'POST') return await createTask(configured, token, user.id, request)
+      return methodNotAllowed(['GET', 'POST'])
+    }
+
+    const taskMatch = TASK_ROUTE.exec(pathname)
+    if (taskMatch) {
+      const taskId = taskMatch[1]
+      const action = taskMatch[2]
+
+      if (!action) {
+        if (method === 'GET') return await getTask(configured, token, user.id, taskId)
+        if (method === 'DELETE') return await deleteTask(configured, token, user.id, taskId)
+        return methodNotAllowed(['GET', 'DELETE'])
+      }
+
+      if (method !== 'POST') return methodNotAllowed(['POST'])
+      if (action === 'run') return await runTaskNow(configured, token, user.id, taskId)
+      if (action === 'approval') {
+        return await decideTaskApproval(configured, token, user.id, taskId, request)
+      }
+      if (action === 'cancel') return await cancelTask(configured, token, user.id, taskId)
+      if (action === 'pause') return await pauseTask(configured, token, user.id, taskId)
+      return await retryTask(configured, token, user.id, taskId)
+    }
+
+    if (pathname === '/api/memory/records') {
+      if (method === 'GET') return await listStructuredMemories(configured, token, user.id, url)
+      if (method === 'POST') return await createStructuredMemory(configured, token, user.id, request)
+      return methodNotAllowed(['GET', 'POST'])
+    }
+
+    if (pathname === '/api/memory/paused') {
+      if (method === 'POST') return await setMemoryPaused(configured, token, user.id, request)
+      return methodNotAllowed(['POST'])
+    }
+
+    const memoryRecordMatch = MEMORY_RECORD_ROUTE.exec(pathname)
+    if (memoryRecordMatch) {
+      if (method === 'PATCH') {
+        return await updateStructuredMemory(configured, token, user.id, memoryRecordMatch[1], request)
+      }
+      if (method === 'DELETE') {
+        return await deleteStructuredMemory(configured, token, user.id, memoryRecordMatch[1])
+      }
+      return methodNotAllowed(['PATCH', 'DELETE'])
+    }
+
+    if (pathname === '/api/notifications') {
+      if (method === 'GET') return await listNotifications(configured, token, user.id)
+      if (method === 'DELETE') return await clearNotifications(configured, token, user.id)
+      return methodNotAllowed(['GET', 'DELETE'])
+    }
+
+    if (pathname === '/api/notifications/read-all') {
+      if (method === 'POST') return await markAllRead(configured, token, user.id)
+      return methodNotAllowed(['POST'])
+    }
+
+    const notificationMatch = NOTIFICATION_READ_ROUTE.exec(pathname)
+    if (notificationMatch) {
+      if (method === 'POST') return await markRead(configured, token, user.id, notificationMatch[1])
+      return methodNotAllowed(['POST'])
     }
 
     switch (pathname) {
