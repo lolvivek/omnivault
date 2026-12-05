@@ -1,0 +1,27 @@
+node_modules/
+dist/
+dist-api/
+coverage/
+.wrangler/
+
+# Every environment file variant is local. A secret pasted into .env.production
+# must not become a committed file just because it is not named `.env`.
+.env
+.env.*
+*.local
+
+# Certificates and private keys never belong in the repository.
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+
+*.log
+.DS_Store
+
+.cloud-attachments/
+.freebuff/
+
+# Scratch screenshots and browser-driver output from local checks.
+.ui-test/
