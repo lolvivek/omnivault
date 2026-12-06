@@ -14,6 +14,30 @@
 -- Connections
 -- ---------------------------------------------------------------------------
 
+-- The first migration created an older, unused `storage_connections` table
+-- (label / provider_account_id / storage_limit_bytes). `create table if not
+-- exists` below would silently keep that shape, and every query in this engine
+-- would then fail with "column ... does not exist" — reporting the tables as
+-- missing on a database where the migration ran. Move the legacy table aside,
+-- keeping any rows, so the table this engine expects can be created.
+do $$
+begin
+  if exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public'
+      and table_name = 'storage_connections'
+      and column_name = 'label'
+  ) and not exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public'
+      and table_name = 'storage_connections'
+      and column_name = 'account_id'
+  ) then
+    alter table public.storage_connections rename to storage_connections_legacy;
+  end if;
+end
+$$;
+
 create table if not exists public.storage_connections (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users (id) on delete cascade,

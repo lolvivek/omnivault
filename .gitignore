@@ -27,3 +27,5 @@ coverage/
 
 # Scratch screenshots and browser-driver output from local checks.
 .ui-test/
+.vercel
+.env*
