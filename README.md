@@ -1,18 +1,49 @@
 # OmniVault
 
-A personal AI workspace you run yourself: one quiet place for your assistant, the model keys you
-connect, the files it may read, and the GPU hours you already own.
+**One workspace for all your cloud storage — and an assistant that can work across it.**
 
-OmniVault is a desktop-first web app. You sign in with Google, connect your own model API key (or a
-Kaggle token for GPU quota), and chat. Everything lives in your own Supabase project, so your
-conversations and files stay yours.
+OmniVault connects the cloud storage you already have. Sign in, connect Google Drive, Dropbox and
+OneDrive with a single click each, then browse, search, rename, move, copy and transfer every file
+from one explorer. There is no storage to buy and no second copy of your files: OmniVault manages
+them where they already live, in your own accounts.
 
-![OmniVault](https://img.shields.io/badge/version-0.3.0-black) ![Runtime](https://img.shields.io/badge/runtime-Bun%201.3%2B-black)
+The same account is also an AI workspace — your assistant, the model keys you connect, the memory
+it may read, and the GPU hours you already own. Everything is stored in your own Supabase project,
+so your conversations and file metadata stay yours.
+
+![OmniVault](https://img.shields.io/badge/version-0.3.0-black) ![Runtime](https://img.shields.io/badge/runtime-Bun%201.3%2B-black) ![Storage](https://img.shields.io/badge/storage-Drive%20%C2%B7%20Dropbox%20%C2%B7%20OneDrive-black)
+
+---
+
+## How to use it
+
+1. **Sign in with Google.** One account for the whole workspace.
+2. **Open Storage, then Connect a provider.** Choose Google Drive, Dropbox or OneDrive, approve
+   access on the provider's own screen, and you are returned to OmniVault. There is no API key to
+   paste and nothing to configure.
+3. **Browse.** Pick an account to walk its folders, or **All accounts** to search the synced
+   metadata across every connection. Each row keeps its provider badge, because these are several
+   independent accounts, not one filesystem.
+4. **Manage files in place.** Rename, delete, create a folder, upload, download and search — the
+   change lands in the provider itself.
+5. **Move between clouds.** Select a file, choose **Transfer**, pick the destination account, and
+   choose Copy or Move. The copy is read back and verified at the destination before a move deletes
+   anything; if verification fails, the original is kept.
+6. **Press Sync** on an account to refresh its index after you change files elsewhere.
+7. **Open Workspace** for the assistant — chat, agent tasks, structured memory and projects.
+
+Quota is shown per account. When a provider does not report a quota, OmniVault says so instead of
+showing zero.
 
 ---
 
 ## What you can do
 
+- **One explorer across Drive, Dropbox and OneDrive.** Connect each account once, browse it
+  directly, or search every connected account at the same time.
+- **Verified transfers between providers.** Copy or move a file from one cloud to another; the
+  destination copy is compared with the source before the original is touched.
+- **Quota at a glance.** Used and available space per account, with unreported quotas stated as such.
 - **Chat with any model you own.** Freebuff, OpenAI, Claude, Gemini, OpenRouter, or any
   OpenAI-compatible endpoint. Add several keys and switch the one in use at any time.
 - **Voice.** Hold the mic to speak a message, or hold and swipe up for a hands-free voice

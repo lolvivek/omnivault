@@ -3,7 +3,7 @@
   "version": "0.3.0",
   "private": true,
   "type": "module",
-  "description": "OmniVault — a personal AI vault: Google sign-in, streamed chat with voice mode, attachments, and any OpenAI-compatible model key.",
+  "description": "OmniVault — one workspace for all your cloud storage: Google Drive, Dropbox and OneDrive in a single explorer, plus an AI assistant that works across them.",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
