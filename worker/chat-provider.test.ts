@@ -30,6 +30,38 @@ describe('describeProviderFailure', () => {
     expect(describeProviderFailure(418)).toMatchObject({ error: 'model_error', status: 418 })
   })
 
+  it('reads an invalid key even when the provider answers 400', () => {
+    // Google's exact answer to a bad key, through its OpenAI-compatible endpoint.
+    const google = JSON.stringify([
+      { error: { code: 400, message: 'Please pass a valid API key', status: 'INVALID_ARGUMENT' } },
+    ])
+
+    expect(describeProviderFailure(400, google)).toMatchObject({ error: 'model_auth_failed', status: 400 })
+    expect(describeProviderFailure(400, '{"error":{"message":"Incorrect API key provided"}}')).toMatchObject({
+      error: 'model_auth_failed',
+    })
+  })
+
+  it('keeps a bad request and a missing model apart', () => {
+    expect(describeProviderFailure(400, '{"error":"bad json"}')).toMatchObject({
+      error: 'model_bad_request',
+    })
+    expect(
+      describeProviderFailure(400, '{"error":{"message":"model gemini-nope is not supported"}}'),
+    ).toMatchObject({ error: 'model_not_found' })
+  })
+
+  it('treats a quota refusal as an empty balance, not a rejected key', () => {
+    expect(
+      describeProviderFailure(403, '{"error":{"message":"Quota exceeded for this project"}}'),
+    ).toMatchObject({
+      error: 'model_out_of_credits',
+    })
+    expect(describeProviderFailure(403, '{"error":{"message":"permission denied"}}')).toMatchObject({
+      error: 'model_auth_failed',
+    })
+  })
+
   it('gives every failure a sentence and no request detail', () => {
     for (const status of [400, 401, 402, 404, 429, 500, 418]) {
       const failure = describeProviderFailure(status)

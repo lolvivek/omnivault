@@ -43,7 +43,7 @@ import { StorageError } from './storage/errors'
 import type { StorageDbEnv } from './storage/manager'
 // One PostgREST path and one error class, shared with every route module, so a
 // database failure is recognised by the router's error handling.
-import { PostgrestError, rest } from './services/supabase-rest'
+import { describePostgrestFailure, PostgrestError, rest } from './services/supabase-rest'
 import { toolsForLevel } from './services/tool-registry'
 import { verifyAccessToken, type VerifiedUser } from './verify-token'
 import { consumeRateLimit } from './security/rate-limit'
@@ -740,7 +740,7 @@ async function testProviderKey(
       })
     }
     if (cause instanceof ProviderError) {
-      const failure = describeProviderFailure(cause.status)
+      const failure = describeProviderFailure(cause.status, cause.detail)
       return answer({
         ok: false,
         latencyMs: null,
@@ -1596,7 +1596,7 @@ async function sendChatMessage(
       )
     }
     if (cause instanceof ProviderError) {
-      const failure = describeProviderFailure(cause.status)
+      const failure = describeProviderFailure(cause.status, cause.detail)
       return json(
         { error: failure.error, status: failure.status, message: failure.message },
         failure.error === 'model_rate_limited' ? 429 : 502,
@@ -2074,16 +2074,20 @@ async function handleRoute(request: Request, env: ApiEnv): Promise<Response> {
     }
     if (cause instanceof PostgrestError) {
       if (cause.status === 401 || cause.status === 403) {
-        return json({ error: 'ACCESS_DENIED', message: 'The database refused this request.' }, 403)
+        return json(
+          { error: 'ACCESS_DENIED', message: 'The database refused this request for this account.' },
+          403,
+        )
       }
+      // The SQLSTATE and a sentence built from it, never the raw PostgREST body:
+      // a generic "the database rejected it" is what hid an unapplied migration.
+      const failure = describePostgrestFailure(cause.status, cause.detail)
       return json(
         {
           error: 'database_error',
           status: cause.status,
-          message:
-            cause.status === 404
-              ? 'The tables are missing. Run the files in supabase/migrations/ in filename order.'
-              : 'The database rejected the request.',
+          code: failure.code,
+          message: failure.message,
         },
         502,
       )

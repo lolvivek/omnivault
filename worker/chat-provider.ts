@@ -177,34 +177,57 @@ export interface ProviderFailure {
 }
 
 /**
- * Turns a provider's HTTP status into something the user can act on. The
- * provider's own body is deliberately not forwarded: it is not written for this
- * app, and an error page can quote back parts of the request.
+ * Phrases providers use when the status alone is ambiguous. Google answers an
+ * invalid API key with 400 "Please pass a valid API key", not 401, so a purely
+ * status-based mapping would tell the user their endpoint was wrong.
  */
-export function describeProviderFailure(status: number): ProviderFailure {
+const AUTH_HINTS =
+  /(invalid api key|api key not valid|please pass a valid api key|incorrect api key|invalid_api_key|api_key_invalid|unauthenticated|unauthorized|authentication|invalid key)/i
+const CREDIT_HINTS = /(insufficient|quota exceeded|credits|billing|payment required|exceeded your current)/i
+const MODEL_HINTS =
+  /(model[^.]{0,40}(not found|not supported|does not exist|unknown)|unknown model|invalid model|no such model)/i
+
+function authFailure(status: number): ProviderFailure {
+  return {
+    error: 'model_auth_failed',
+    status,
+    message:
+      'The provider rejected this key. Check that it is complete and still active, or create a new one.',
+  }
+}
+
+function creditFailure(status: number): ProviderFailure {
+  return {
+    error: 'model_out_of_credits',
+    status,
+    message: 'The account behind this key has no credits left. Top it up with the provider.',
+  }
+}
+
+function missingModelFailure(status: number): ProviderFailure {
+  return {
+    error: 'model_not_found',
+    status,
+    message:
+      'The provider does not offer this model at this endpoint. Check the model name and the base URL.',
+  }
+}
+
+/**
+ * Turns a provider's response into something the user can act on. The body is
+ * read to classify the failure but is deliberately never forwarded: it is not
+ * written for this app, and an error page can quote back parts of the request.
+ */
+export function describeProviderFailure(status: number, detail = ''): ProviderFailure {
+  const hint = detail.slice(0, 800)
+
   if (status === 401 || status === 403) {
-    return {
-      error: 'model_auth_failed',
-      status,
-      message:
-        'The provider rejected this key. Check that it is complete and still active, or create a new one.',
-    }
+    return CREDIT_HINTS.test(hint) ? creditFailure(status) : authFailure(status)
   }
-  if (status === 402) {
-    return {
-      error: 'model_out_of_credits',
-      status,
-      message: 'The account behind this key has no credits left. Top it up with the provider.',
-    }
-  }
-  if (status === 404) {
-    return {
-      error: 'model_not_found',
-      status,
-      message:
-        'The provider does not offer this model at this endpoint. Check the model name and the base URL.',
-    }
-  }
+  if (status === 402) return creditFailure(status)
+  if (status === 400 && AUTH_HINTS.test(hint)) return authFailure(status)
+  if (status === 400 && MODEL_HINTS.test(hint)) return missingModelFailure(status)
+  if (status === 404) return missingModelFailure(status)
   if (status === 429) {
     return {
       error: 'model_rate_limited',
