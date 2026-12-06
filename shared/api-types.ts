@@ -104,6 +104,25 @@ export interface ProviderKeyResponse {
   key: ProviderKey
 }
 
+/**
+ * The result of testing one saved key against its provider. A failed test is a
+ * normal answer (HTTP 200 with `ok: false`), because the reason is what the
+ * user came for.
+ */
+export interface ProviderTestResponse {
+  ok: boolean
+  provider: ModelProviderId
+  model: string
+  /** Round trip in milliseconds, when the provider answered. */
+  latencyMs: number | null
+  /** Machine-readable failure, absent when ok. */
+  error?: string
+  /** One sentence naming the action that fixes it. */
+  message?: string
+  /** The provider's own status, when it responded at all. */
+  status?: number
+}
+
 export interface ProviderSaveInput {
   provider: ModelProviderId
   model: string

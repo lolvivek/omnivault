@@ -1,5 +1,104 @@
-import { describe, expect, it } from 'vitest'
-import { buildChatMessages, streamDeltas, SYSTEM_PROMPT, toAnthropicMessages } from './chat-provider'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import {
+  buildChatMessages,
+  describeProviderFailure,
+  ProviderError,
+  ProviderTimeoutError,
+  streamDeltas,
+  SYSTEM_PROMPT,
+  testProviderConnection,
+  toAnthropicMessages,
+} from './chat-provider'
+
+const OPENAI_CONFIG = {
+  ok: true as const,
+  apiKey: 'sk-test-key',
+  baseUrl: 'https://api.example.com/v1',
+  model: 'model-1',
+  api: 'openai' as const,
+}
+
+describe('describeProviderFailure', () => {
+  it('separates a rejected key, an empty balance, a rate limit and a wrong model', () => {
+    expect(describeProviderFailure(401)).toMatchObject({ error: 'model_auth_failed', status: 401 })
+    expect(describeProviderFailure(403)).toMatchObject({ error: 'model_auth_failed' })
+    expect(describeProviderFailure(402)).toMatchObject({ error: 'model_out_of_credits' })
+    expect(describeProviderFailure(404)).toMatchObject({ error: 'model_not_found' })
+    expect(describeProviderFailure(429)).toMatchObject({ error: 'model_rate_limited' })
+    expect(describeProviderFailure(400)).toMatchObject({ error: 'model_bad_request' })
+    expect(describeProviderFailure(503)).toMatchObject({ error: 'model_unavailable' })
+    expect(describeProviderFailure(418)).toMatchObject({ error: 'model_error', status: 418 })
+  })
+
+  it('gives every failure a sentence and no request detail', () => {
+    for (const status of [400, 401, 402, 404, 429, 500, 418]) {
+      const failure = describeProviderFailure(status)
+      expect(failure.message.length).toBeGreaterThan(20)
+      expect(JSON.stringify(failure)).not.toContain('sk-test-key')
+    }
+  })
+})
+
+describe('testProviderConnection', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('spends one minimal OpenAI-shaped request with a bearer key', async () => {
+    const calls: Array<{ url: string; init: RequestInit }> = []
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      calls.push({ url: String(url), init })
+      return new Response('{"ok":true}', { status: 200 })
+    })
+
+    await testProviderConnection(OPENAI_CONFIG)
+
+    expect(calls).toHaveLength(1)
+    expect(calls[0]?.url).toBe('https://api.example.com/v1/chat/completions')
+    const headers = calls[0]?.init.headers as Record<string, string>
+    expect(headers.Authorization).toBe('Bearer sk-test-key')
+    expect(JSON.parse(String(calls[0]?.init.body))).toMatchObject({
+      model: 'model-1',
+      max_tokens: 1,
+      stream: false,
+    })
+  })
+
+  it('uses the Messages API shape for Claude', async () => {
+    const calls: Array<{ url: string; init: RequestInit }> = []
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      calls.push({ url: String(url), init })
+      return new Response('{}', { status: 200 })
+    })
+
+    await testProviderConnection({
+      ...OPENAI_CONFIG,
+      baseUrl: 'https://api.anthropic.com/v1',
+      api: 'anthropic',
+    })
+
+    expect(calls[0]?.url).toBe('https://api.anthropic.com/v1/messages')
+    const headers = calls[0]?.init.headers as Record<string, string>
+    expect(headers['x-api-key']).toBe('sk-test-key')
+    expect(headers['anthropic-version']).toBeTruthy()
+    expect(headers.Authorization).toBeUndefined()
+  })
+
+  it('raises the provider status so the caller can name the cause', async () => {
+    vi.stubGlobal('fetch', async () => new Response('unauthorised', { status: 401 }))
+
+    await expect(testProviderConnection(OPENAI_CONFIG)).rejects.toMatchObject({ status: 401 })
+    await expect(testProviderConnection(OPENAI_CONFIG)).rejects.toBeInstanceOf(ProviderError)
+  })
+
+  it('reports a silent provider as a timeout, not as a status', async () => {
+    vi.stubGlobal('fetch', async () => {
+      const error = new Error('The operation timed out')
+      error.name = 'TimeoutError'
+      throw error
+    })
+
+    await expect(testProviderConnection(OPENAI_CONFIG)).rejects.toBeInstanceOf(ProviderTimeoutError)
+  })
+})
 
 describe('buildChatMessages', () => {
   it('sends only the system prompt when there is no memory', () => {

@@ -136,6 +136,141 @@ export class ProviderError extends Error {
 }
 
 /**
+ * The request reached the provider but no answer came back in time. Kept apart
+ * from ProviderError because there is no status to report — a caller that
+ * showed "the provider responded" here would be wrong.
+ */
+export class ProviderTimeoutError extends Error {
+  readonly timeoutMs: number
+
+  constructor(timeoutMs: number) {
+    super(`The model provider did not answer within ${Math.round(timeoutMs / 1000)} seconds`)
+    this.timeoutMs = timeoutMs
+  }
+}
+
+/** How long a reply may take to start before the request is abandoned. */
+const PROVIDER_TIMEOUT_MS = 30_000
+/** A key test is a one-line request, so it is allowed less time. */
+export const PROBE_TIMEOUT_MS = 15_000
+
+/**
+ * Every provider call goes through here so none of them can hang forever. A
+ * fetch with no timeout leaves the chat spinner running until the platform
+ * kills the request, which looks like a broken key to the user.
+ */
+async function fetchWithTimeout(url: string, init: RequestInit, timeoutMs: number): Promise<Response> {
+  try {
+    return await fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) })
+  } catch (cause) {
+    if (cause instanceof Error && (cause.name === 'TimeoutError' || cause.name === 'AbortError')) {
+      throw new ProviderTimeoutError(timeoutMs)
+    }
+    throw cause
+  }
+}
+
+export interface ProviderFailure {
+  error: string
+  message: string
+  status: number
+}
+
+/**
+ * Turns a provider's HTTP status into something the user can act on. The
+ * provider's own body is deliberately not forwarded: it is not written for this
+ * app, and an error page can quote back parts of the request.
+ */
+export function describeProviderFailure(status: number): ProviderFailure {
+  if (status === 401 || status === 403) {
+    return {
+      error: 'model_auth_failed',
+      status,
+      message:
+        'The provider rejected this key. Check that it is complete and still active, or create a new one.',
+    }
+  }
+  if (status === 402) {
+    return {
+      error: 'model_out_of_credits',
+      status,
+      message: 'The account behind this key has no credits left. Top it up with the provider.',
+    }
+  }
+  if (status === 404) {
+    return {
+      error: 'model_not_found',
+      status,
+      message:
+        'The provider does not offer this model at this endpoint. Check the model name and the base URL.',
+    }
+  }
+  if (status === 429) {
+    return {
+      error: 'model_rate_limited',
+      status,
+      message: 'The provider is rate limiting this key. Wait a moment and try again.',
+    }
+  }
+  if (status === 400 || status === 413 || status === 422) {
+    return {
+      error: 'model_bad_request',
+      status,
+      message:
+        'The provider rejected the request itself. For a custom endpoint, check that it speaks the OpenAI API at this path.',
+    }
+  }
+  if (status >= 500) {
+    return {
+      error: 'model_unavailable',
+      status,
+      message: 'The provider is failing on its side. Try again in a moment.',
+    }
+  }
+  return { error: 'model_error', status, message: `The provider answered ${status}.` }
+}
+
+/**
+ * Spends the smallest possible request to prove a key works: the endpoint
+ * answers, the key is accepted, the model exists and the account can pay for
+ * it. Costs a token or two, which is why the UI says so.
+ */
+export async function testProviderConnection(config: Extract<ProviderConfig, { ok: true }>): Promise<void> {
+  const anthropic = config.api === 'anthropic'
+  const url = `${config.baseUrl}${anthropic ? '/messages' : '/chat/completions'}`
+  const headers: Record<string, string> = anthropic
+    ? {
+        'x-api-key': config.apiKey,
+        'anthropic-version': ANTHROPIC_VERSION,
+        'Content-Type': 'application/json',
+      }
+    : { Authorization: `Bearer ${config.apiKey}`, 'Content-Type': 'application/json' }
+
+  const body = anthropic
+    ? { model: config.model, max_tokens: 1, messages: [{ role: 'user', content: 'ping' }] }
+    : {
+        model: config.model,
+        messages: [{ role: 'user', content: 'ping' }],
+        max_tokens: 1,
+        stream: false,
+      }
+
+  const response = await fetchWithTimeout(
+    url,
+    { method: 'POST', headers, body: JSON.stringify(body) },
+    PROBE_TIMEOUT_MS,
+  )
+
+  if (!response.ok) {
+    const detail = (await response.text().catch(() => '')).slice(0, 500)
+    throw new ProviderError(response.status, detail)
+  }
+
+  // The answer is not needed; releasing it keeps the connection clean.
+  await response.body?.cancel().catch(() => undefined)
+}
+
+/**
  * Starts a streamed completion. The caller checks the status before streaming
  * anything back to the browser, so a rejected key becomes a clean JSON error
  * instead of a broken stream.
@@ -146,20 +281,24 @@ export async function openCompletion(
 ): Promise<Response> {
   if (config.api === 'anthropic') return await openAnthropicCompletion(config, messages)
 
-  const response = await fetch(`${config.baseUrl}/chat/completions`, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${config.apiKey}`,
-      'Content-Type': 'application/json',
-      Accept: 'text/event-stream',
+  const response = await fetchWithTimeout(
+    `${config.baseUrl}/chat/completions`,
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${config.apiKey}`,
+        'Content-Type': 'application/json',
+        Accept: 'text/event-stream',
+      },
+      body: JSON.stringify({
+        model: config.model,
+        messages,
+        stream: true,
+        max_tokens: 900,
+      }),
     },
-    body: JSON.stringify({
-      model: config.model,
-      messages,
-      stream: true,
-      max_tokens: 900,
-    }),
-  })
+    PROVIDER_TIMEOUT_MS,
+  )
 
   if (!response.ok) {
     const detail = (await response.text().catch(() => '')).slice(0, 500)
@@ -243,22 +382,26 @@ async function openAnthropicCompletion(
   messages: ProviderMessage[],
 ): Promise<Response> {
   const request = toAnthropicMessages(messages)
-  const response = await fetch(`${config.baseUrl}/messages`, {
-    method: 'POST',
-    headers: {
-      'x-api-key': config.apiKey,
-      'anthropic-version': ANTHROPIC_VERSION,
-      'Content-Type': 'application/json',
-      Accept: 'text/event-stream',
+  const response = await fetchWithTimeout(
+    `${config.baseUrl}/messages`,
+    {
+      method: 'POST',
+      headers: {
+        'x-api-key': config.apiKey,
+        'anthropic-version': ANTHROPIC_VERSION,
+        'Content-Type': 'application/json',
+        Accept: 'text/event-stream',
+      },
+      body: JSON.stringify({
+        model: config.model,
+        max_tokens: ANTHROPIC_MAX_TOKENS,
+        system: request.system,
+        messages: request.messages,
+        stream: true,
+      }),
     },
-    body: JSON.stringify({
-      model: config.model,
-      max_tokens: ANTHROPIC_MAX_TOKENS,
-      system: request.system,
-      messages: request.messages,
-      stream: true,
-    }),
-  })
+    PROVIDER_TIMEOUT_MS,
+  )
 
   if (!response.ok) {
     const detail = (await response.text().catch(() => '')).slice(0, 500)

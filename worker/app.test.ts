@@ -922,6 +922,57 @@ describe('model provider keys', () => {
     expect(await response.json()).toMatchObject({ error: 'invalid_api_key' })
   })
 
+  it('tests a saved key against its endpoint and reports the round trip', async () => {
+    const accessToken = await token()
+    const saved = await addKey(accessToken)
+
+    const response = await authed(accessToken, `/api/chat/provider/${saved.id}/test`, { method: 'POST' })
+    expect(response.status).toBe(200)
+
+    const body = (await response.json()) as Record<string, unknown>
+    expect(body).toMatchObject({ ok: true, provider: 'openai', model: 'my-model' })
+    expect(typeof body.latencyMs).toBe('number')
+    expect(JSON.stringify(body)).not.toContain(KEY)
+  })
+
+  it('names an endpoint the provider does not serve instead of calling it a failure', async () => {
+    const accessToken = await token()
+    const saved = await addKey(accessToken, {
+      provider: 'custom',
+      model: 'my-model',
+      apiKey: KEY,
+      baseUrl: `${baseUrl}/missing`,
+    })
+
+    const withoutOverride: ApiEnv = { ...env(), OPENAI_BASE_URL: undefined }
+    const response = await authed(
+      accessToken,
+      `/api/chat/provider/${saved.id}/test`,
+      { method: 'POST' },
+      withoutOverride,
+    )
+
+    expect(response.status).toBe(200)
+    expect(await response.json()).toMatchObject({ ok: false, error: 'model_not_found', status: 404 })
+  })
+
+  it('refuses to test a key it cannot decrypt', async () => {
+    const accessToken = await token()
+    const saved = await addKey(accessToken)
+
+    // A rotated secret makes every key saved under the old one unreadable.
+    const rotated: ApiEnv = { ...env(), AI_KEY_ENCRYPTION_SECRET: 'a-different-encryption-secret' }
+    const response = await authed(
+      accessToken,
+      `/api/chat/provider/${saved.id}/test`,
+      { method: 'POST' },
+      rotated,
+    )
+
+    expect(response.status).toBe(502)
+    expect(await response.json()).toMatchObject({ error: 'model_key_unreadable' })
+  })
+
   it('stores the first key encrypted, active and never returns it', async () => {
     const accessToken = await token()
     const saved = await addKey(accessToken)

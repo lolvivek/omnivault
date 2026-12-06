@@ -3,6 +3,7 @@ import type {
   ProviderKeyResponse,
   ProviderKeysResponse,
   ProviderSaveInput,
+  ProviderTestResponse,
 } from '../../shared/api-types'
 import { apiRequest } from './api'
 
@@ -26,6 +27,17 @@ export function activateProviderKey(token: string, keyId: string): Promise<Provi
 
 export function activatePlatformModel(token: string): Promise<{ platformModel: string }> {
   return apiRequest<{ platformModel: string }>('/api/chat/provider/platform/active', token, {
+    method: 'POST',
+  })
+}
+
+/**
+ * Spends one tiny provider request to prove the saved key, model and endpoint
+ * work together. A bad key comes back as `ok: false` with the reason, not as a
+ * thrown error.
+ */
+export function testProviderKey(token: string, keyId: string): Promise<ProviderTestResponse> {
+  return apiRequest<ProviderTestResponse>(`/api/chat/provider/${keyId}/test`, token, {
     method: 'POST',
   })
 }

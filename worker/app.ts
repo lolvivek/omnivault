@@ -46,6 +46,7 @@ import type { StorageDbEnv } from './storage/manager'
 import { PostgrestError, rest } from './services/supabase-rest'
 import { toolsForLevel } from './services/tool-registry'
 import { verifyAccessToken, type VerifiedUser } from './verify-token'
+import { consumeRateLimit } from './security/rate-limit'
 import { resolveSupabaseConfig } from '../shared/supabase-config'
 import { findModelProvider, MODEL_PROVIDERS } from '../shared/providers'
 import { agentAccessInstructions, findAgentSkill, isAgentAccessLevel } from '../shared/agent-skills'
@@ -53,10 +54,13 @@ import { decryptApiKey, encryptApiKey } from './key-vault'
 import { MemorySourceError, readMemoryDocument } from './memory-source'
 import {
   buildChatMessages,
+  describeProviderFailure,
   openCompletion,
   ProviderError,
+  ProviderTimeoutError,
   resolveProvider,
   streamDeltas,
+  testProviderConnection,
   type ChatTurn,
   type StoredProvider,
 } from './chat-provider'
@@ -661,6 +665,97 @@ async function deleteProviderKey(
 
   if (!rows[0]) return json({ error: 'key_not_found' }, 404)
   return json({ deleted: true, wasActive: rows[0].is_active === true })
+}
+
+/**
+ * Proves one saved key works before the user finds out mid-conversation. Each
+ * answer names the single thing to change: a rejected key, an empty balance, a
+ * model or endpoint the provider does not offer, a rate limit, or no answer at
+ * all. A failed test is still a successful API call, so it returns 200.
+ */
+async function testProviderKey(
+  env: ConfiguredEnv,
+  token: string,
+  user: VerifiedUser,
+  keyId: string,
+): Promise<Response> {
+  // A test spends the user's provider credits, so it is metered per account.
+  if (!consumeRateLimit(`provider-test:${user.id}`, 12, 60_000)) {
+    return json({ error: 'rate_limited', message: 'Too many key tests. Wait a minute and try again.' }, 429)
+  }
+
+  const secret = (env.AI_KEY_ENCRYPTION_SECRET ?? '').trim()
+  if (secret.length === 0) {
+    return json(
+      {
+        error: 'key_storage_not_configured',
+        message: 'Add AI_KEY_ENCRYPTION_SECRET to the server to test a saved key.',
+      },
+      503,
+    )
+  }
+
+  const rows = (await rest(
+    env,
+    token,
+    `user_ai_keys?id=eq.${encodeURIComponent(keyId)}&user_id=eq.${encodeURIComponent(
+      user.id,
+    )}&select=${PROVIDER_KEY_COLUMNS}&limit=1`,
+  )) as StoredProviderRow[]
+
+  const row = rows[0]
+  if (!row) return json({ error: 'key_not_found' }, 404)
+
+  const option = findModelProvider(row.provider)
+  const apiKey = await decryptApiKey(row.key_ciphertext, secret)
+  if (!option || !apiKey) {
+    return json(
+      {
+        error: 'model_key_unreadable',
+        message: 'This key can no longer be read. Delete it and add it again.',
+      },
+      502,
+    )
+  }
+
+  const baseUrl = (
+    (env.OPENAI_BASE_URL ?? '').trim() ||
+    (row.base_url ?? '').trim() ||
+    option.baseUrl
+  ).replace(/\/+$/, '')
+  const model = row.model || option.defaultModel
+  const startedAt = Date.now()
+  const answer = (extra: Record<string, unknown>): Response => json({ provider: option.id, model, ...extra })
+
+  try {
+    await testProviderConnection({ ok: true, apiKey, baseUrl, model, api: option.api })
+    return answer({ ok: true, latencyMs: Date.now() - startedAt })
+  } catch (cause) {
+    if (cause instanceof ProviderTimeoutError) {
+      return answer({
+        ok: false,
+        latencyMs: null,
+        error: 'model_timeout',
+        message: 'The provider did not answer within 15 seconds. Check the endpoint saved with this key.',
+      })
+    }
+    if (cause instanceof ProviderError) {
+      const failure = describeProviderFailure(cause.status)
+      return answer({
+        ok: false,
+        latencyMs: null,
+        error: failure.error,
+        message: failure.message,
+        status: failure.status,
+      })
+    }
+    return answer({
+      ok: false,
+      latencyMs: null,
+      error: 'model_unreachable',
+      message: 'The endpoint could not be reached. Check the base URL and your network, then try again.',
+    })
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -1490,25 +1585,21 @@ async function sendChatMessage(
       ),
     )
   } catch (cause) {
-    if (cause instanceof ProviderError) {
-      if (cause.status === 401 || cause.status === 403) {
-        return json(
-          {
-            error: 'model_auth_failed',
-            message: 'The assistant key was rejected. Update or delete the saved key in Model provider.',
-          },
-          502,
-        )
-      }
-      if (cause.status === 429) {
-        return json(
-          { error: 'model_rate_limited', message: 'The assistant is rate limited. Try again shortly.' },
-          429,
-        )
-      }
+    if (cause instanceof ProviderTimeoutError) {
       return json(
-        { error: 'model_error', status: cause.status, message: 'The assistant request failed.' },
-        502,
+        {
+          error: 'model_timeout',
+          message:
+            'The assistant did not answer in time. Try again, or check the endpoint saved with this key.',
+        },
+        504,
+      )
+    }
+    if (cause instanceof ProviderError) {
+      const failure = describeProviderFailure(cause.status)
+      return json(
+        { error: failure.error, status: failure.status, message: failure.message },
+        failure.error === 'model_rate_limited' ? 429 : 502,
       )
     }
     throw cause
@@ -1582,7 +1673,7 @@ function isChatPath(pathname: string): boolean {
   return pathname === '/api/chat/threads' || CHAT_ROUTE.test(pathname)
 }
 
-const PROVIDER_KEY_ROUTE = /^\/api\/chat\/provider\/([0-9a-fA-F-]{36})(\/active)?$/
+const PROVIDER_KEY_ROUTE = /^\/api\/chat\/provider\/([0-9a-fA-F-]{36})(\/active|\/test)?$/
 const MEMORY_ROUTE = /^\/api\/storage\/memory\/([0-9a-fA-F-]{36})$/
 const PROJECT_ROUTE = /^\/api\/projects\/([0-9a-fA-F-]{36})$/
 const PLATFORM_MODEL_ROUTE = '/api/chat/provider/platform/active'
@@ -1742,7 +1833,12 @@ async function handleRoute(request: Request, env: ApiEnv): Promise<Response> {
     const keyMatch = PROVIDER_KEY_ROUTE.exec(pathname)
     if (keyMatch) {
       const keyId = keyMatch[1]
-      if (keyMatch[2]) {
+      const action = keyMatch[2]
+      if (action === '/test') {
+        if (method === 'POST') return await testProviderKey(configured, token, user, keyId)
+        return methodNotAllowed(['POST'])
+      }
+      if (action === '/active') {
         if (method === 'POST') return await activateProviderKey(configured, token, user, keyId)
         return methodNotAllowed(['POST'])
       }

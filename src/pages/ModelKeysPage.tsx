@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import type { ProviderKey } from '../../shared/api-types'
+import type { ProviderKey, ProviderTestResponse } from '../../shared/api-types'
 import { MODEL_PROVIDERS, type ModelProviderId } from '../../shared/providers'
 import { useAuth } from '../auth/AuthProvider'
 import { AppShell } from '../components/AppShell'
@@ -9,6 +9,7 @@ import {
   addProviderKey,
   deleteProviderKey,
   listProviderKeys,
+  testProviderKey,
 } from '../lib/provider'
 
 function providerLabel(key: ProviderKey): string {
@@ -38,6 +39,8 @@ export function ModelKeysPage() {
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [testingId, setTestingId] = useState<string | null>(null)
+  const [checks, setChecks] = useState<Record<string, ProviderTestResponse>>({})
 
   const load = useCallback(async () => {
     if (!token) return
@@ -110,6 +113,37 @@ export function ModelKeysPage() {
     }, 'The platform model could not be selected.')
   }
 
+  // A test is the only way to tell "wrong key" from "no credits" from "wrong
+  // model" before a reply fails in the middle of a conversation.
+  async function onTest(key: ProviderKey) {
+    if (!token) return
+    setTestingId(key.id)
+    setChecks((current) => {
+      const next = { ...current }
+      delete next[key.id]
+      return next
+    })
+
+    try {
+      const result = await testProviderKey(token, key.id)
+      setChecks((current) => ({ ...current, [key.id]: result }))
+    } catch (cause) {
+      setChecks((current) => ({
+        ...current,
+        [key.id]: {
+          ok: false,
+          provider: key.provider,
+          model: key.model,
+          latencyMs: null,
+          error: 'request_failed',
+          message: cause instanceof Error ? cause.message : 'The test could not run.',
+        },
+      }))
+    } finally {
+      setTestingId(null)
+    }
+  }
+
   async function onDelete(key: ProviderKey) {
     if (!token) return
     if (!window.confirm(`Delete the ${providerLabel(key)} key ending in ${key.hint ?? '••••'}?`)) return
@@ -170,6 +204,13 @@ export function ModelKeysPage() {
                     ••••{key.hint ?? ''}
                     {key.baseUrl ? ` · ${key.baseUrl}` : ''}
                   </span>
+                  {checks[key.id] ? (
+                    <span className={checks[key.id].ok ? 'success smaller' : 'error smaller'} role="status">
+                      {checks[key.id].ok
+                        ? `Connected — ${checks[key.id].model} answered in ${checks[key.id].latencyMs} ms.`
+                        : checks[key.id].message}
+                    </span>
+                  ) : null}
                 </div>
                 <div className="key-actions">
                   {key.active ? (
@@ -179,6 +220,13 @@ export function ModelKeysPage() {
                       Use
                     </button>
                   )}
+                  <button
+                    type="button"
+                    disabled={busy || testingId === key.id}
+                    onClick={() => void onTest(key)}
+                  >
+                    {testingId === key.id ? 'Testing…' : 'Test'}
+                  </button>
                   <button
                     type="button"
                     className="ghost danger"
