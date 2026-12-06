@@ -147,6 +147,21 @@ async function nextSeq(env: SupabaseEnv, token: string, taskId: string): Promise
   return last?.seq ?? 0
 }
 
+async function cancellationRequested(
+  env: SupabaseEnv,
+  token: string,
+  userId: string,
+  taskId: string,
+): Promise<boolean> {
+  const rows = (await rest(
+    env,
+    token,
+    `agent_tasks?id=eq.${encodeURIComponent(taskId)}&user_id=eq.${encodeURIComponent(userId)}&select=status,cancel_requested&limit=1`,
+  )) as Array<{ status: TaskStatus; cancel_requested: boolean }>
+  const current = firstRow<{ status: TaskStatus; cancel_requested: boolean }>(rows)
+  return current?.status === 'cancelled' || current?.cancel_requested === true
+}
+
 /** A compact record of what already happened, used when a task is resumed. */
 async function loadTranscript(env: SupabaseEnv, token: string, taskId: string): Promise<string> {
   const rows = (await rest(
@@ -290,7 +305,7 @@ export async function runAgentTask(input: RunAgentInput): Promise<RunAgentOutput
   }
 
   while (step < budget) {
-    if (task.cancel_requested) {
+    if (task.cancel_requested || (await cancellationRequested(env, token, userId, task.id))) {
       status = 'cancelled'
       result = null
       await log.push('status', 'The task was cancelled.')
@@ -313,6 +328,15 @@ export async function runAgentTask(input: RunAgentInput): Promise<RunAgentOutput
             : `The model request failed (${cause.status}).`
           : 'The model request failed.'
       await log.push('error', error)
+      break
+    }
+
+    // A separate cancel request can arrive while the provider request is in
+    // flight. Recheck before allowing its response to trigger a tool side effect.
+    if (task.cancel_requested || (await cancellationRequested(env, token, userId, task.id))) {
+      status = 'cancelled'
+      result = null
+      await log.push('status', 'The task was cancelled.')
       break
     }
 

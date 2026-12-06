@@ -8,6 +8,8 @@ coverage/
 # must not become a committed file just because it is not named `.env`.
 .env
 .env.*
+# The example file documents the variable names and holds no values.
+!.env.example
 *.local
 
 # Certificates and private keys never belong in the repository.

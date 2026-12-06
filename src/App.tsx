@@ -6,6 +6,10 @@ import { SignInPage } from './pages/SignInPage'
 import { VaultPage } from './pages/VaultPage'
 import { replaceRoute, ROUTES, useRoute } from './lib/route'
 
+const StorageCallbackPage = lazy(() =>
+  import('./pages/StorageCallbackPage').then((module) => ({ default: module.StorageCallbackPage })),
+)
+
 const HomePage = lazy(() => import('./pages/HomePage').then((module) => ({ default: module.HomePage })))
 const MemoryPage = lazy(() => import('./pages/MemoryPage').then((module) => ({ default: module.MemoryPage })))
 const ModelKeysPage = lazy(() =>
@@ -19,12 +23,16 @@ const ConnectorsPage = lazy(() =>
 )
 const SkillsPage = lazy(() => import('./pages/SkillsPage').then((module) => ({ default: module.SkillsPage })))
 const TasksPage = lazy(() => import('./pages/TasksPage').then((module) => ({ default: module.TasksPage })))
+const StoragePage = lazy(() =>
+  import('./pages/StoragePage').then((module) => ({ default: module.StoragePage })),
+)
 
 /** Routes that need a session. `#/settings` is the chat with its dialog open. */
 const SIGNED_IN_ROUTES: string[] = [
   ROUTES.home,
   ROUTES.vault,
   ROUTES.tasks,
+  ROUTES.storage,
   ROUTES.settings,
   ROUTES.models,
   ROUTES.memory,
@@ -51,6 +59,7 @@ function BootScreen({ label }: { label: string }) {
 function screenFor(route: string): string {
   if (route === ROUTES.home) return 'home'
   if (route === ROUTES.tasks) return 'tasks'
+  if (route === ROUTES.storage) return 'storage'
   if (route === ROUTES.models) return 'models'
   if (route === ROUTES.memory) return 'memory'
   if (route === ROUTES.projects) return 'projects'
@@ -81,6 +90,17 @@ export function App() {
   if (!session) return <SignInPage />
   if (meLoading && !me) return <BootScreen label="Loading your OmniVault account…" />
 
+  // A provider redirects back to a real path (`/storage-callback`), not a hash
+  // route, because Google and Microsoft reject fragments in redirect_uri. The
+  // screen finishes the exchange, then replaces the address with #/storage.
+  if (window.location.pathname === '/storage-callback') {
+    return (
+      <Suspense fallback={<BootScreen label="Finishing the connection…" />}>
+        <StorageCallbackPage />
+      </Suspense>
+    )
+  }
+
   const screen = screenFor(route)
 
   return (
@@ -93,6 +113,11 @@ export function App() {
       {screen === 'tasks' ? (
         <Suspense fallback={<BootScreen label="Loading your tasks…" />}>
           <TasksPage />
+        </Suspense>
+      ) : null}
+      {screen === 'storage' ? (
+        <Suspense fallback={<BootScreen label="Opening your storage…" />}>
+          <StoragePage />
         </Suspense>
       ) : null}
       {screen === 'models' ? (

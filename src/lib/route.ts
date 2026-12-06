@@ -20,6 +20,7 @@ export const ROUTES = {
   home: '#/home',
   vault: '#/app',
   tasks: '#/tasks',
+  storage: '#/storage',
   settings: '#/settings',
   models: '#/settings/models',
   memory: '#/settings/memory',
@@ -49,6 +50,17 @@ export function navigate(hash: string): void {
 export function replaceRoute(hash: string): void {
   if (window.location.hash === hash) return
   window.history.replaceState({ omnivault: true }, '', hash)
+  announce()
+}
+
+/**
+ * Replaces the entry and always announces it — used after an OAuth callback,
+ * where the address bar and the router can otherwise disagree.
+ */
+export function resetRoute(hash: string): void {
+  // The leading slash matters: an OAuth callback lands on a real path
+  // (`/storage-callback`), and only the address `/` plus the hash leaves it.
+  window.history.replaceState({ omnivault: true }, '', `/${hash}`)
   announce()
 }
 

@@ -265,3 +265,70 @@ scripts/                Build helper
 ## Version
 
 `0.3.0` — see `shared/version.ts`.
+
+---
+
+## Unified storage
+
+OmniVault browses and manages files in the cloud accounts you already have.
+
+- Connect Google Drive, Dropbox or OneDrive from **Storage → Connect**.
+- Your files stay in those accounts. OmniVault stores an encrypted OAuth token, the account
+  identity and compact metadata — it does not become a copy of your drive.
+- Browse one account at a time, or use **All accounts** to search the synced metadata index
+  across every connection. Every row keeps its provider badge: this is a view over several
+  accounts, not one physical filesystem.
+- Rename, delete, create folders, upload, download and search within a provider.
+- Copy or move a file between two connections. The copy is read back from the destination and
+  compared with the source before a move deletes anything. If verification fails, the original is
+  kept and the transfer is marked failed.
+- Quota is shown per account. A provider that does not report quota says so; it is never shown as
+  zero.
+
+### What is stored where
+
+| In your Supabase project                                       | In the provider                    |
+| -------------------------------------------------------------- | ---------------------------------- |
+| Encrypted provider token (AES-GCM, `AI_KEY_ENCRYPTION_SECRET`) | File bytes                         |
+| Account email/name, provider, connection status                | Original file ids and permissions  |
+| Sync cursor, quota figures                                     | The authoritative folder structure |
+| File name, size, type, parent, modified time                   | Sharing and permissions            |
+| Transfer history                                               | —                                  |
+
+### Migrations
+
+Run the files in `supabase/migrations/` in filename order. The storage tables live in
+`20261206000000_storage_engine.sql`. Until it is applied the Storage page says the tables are
+missing rather than showing an empty account list as fact.
+
+### Owner setup (once, not per user)
+
+1. Set `APP_ORIGIN` to the exact origin of the deployment (`http://127.0.0.1:5173` locally).
+2. Register one OAuth app per provider, with `<APP_ORIGIN>/storage-callback` as the redirect URI.
+3. Add each client id / secret pair to the server environment — see `.env.example`.
+
+A provider with no credentials shows a disabled button, not a broken redirect. The exact callback
+address is also printed on the Storage page, so it can be copied into each provider's console.
+
+### Not implemented (stated plainly)
+
+- **Starred / Shared** views: the three providers do not expose comparable flags, so no such tab
+  is offered.
+- **Background sync**: sync runs when you press **Sync** on an account. There is no cron or queue
+  in this deployment, and the page says so.
+- **Files over 32 MiB** cannot move through the API, and folders are not transferred recursively.
+- **Real provider integration tests**: every provider test uses scripted HTTP responses, because
+  no OAuth app credentials exist in this repository. Connecting a real account is the owner's step.
+
+## Deploying to Vercel
+
+`api/[...path].ts` is a Vercel Edge Function that mounts the existing handler from
+`worker/app.ts` at `/api/*`. `vercel.json` sets the build command, the SPA fallback and
+`Cache-Control: no-store` on API responses.
+
+Before this file existed the deployment served `dist/` only: every `/api/*` request answered
+Vercel's `404 NOT_FOUND`, so the SPA loaded but nothing behind it worked.
+
+Add every server variable from `.env.example` in Vercel → Settings → Environment Variables, then
+redeploy. `GET /api/health` is the check: it reports whether Supabase, the platform model key and
+the key-encryption secret are configured, and confirms that no service-role key is in use.

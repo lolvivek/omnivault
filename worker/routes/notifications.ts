@@ -8,7 +8,7 @@
  */
 
 import type { NotificationItem } from '../../shared/agent-types'
-import { firstRow, rest } from '../services/supabase-rest'
+import { firstRow, isMissingSchemaError, rest } from '../services/supabase-rest'
 import { invalidField, json } from './http'
 
 const COLUMNS = 'id,kind,title,body,task_id,link,read_at,created_at'
@@ -21,16 +21,26 @@ interface Env {
 }
 
 export async function listNotifications(env: Env, token: string, userId: string): Promise<Response> {
-  const rows = (await rest(
-    env,
-    token,
-    `notification_events?user_id=eq.${encodeURIComponent(userId)}&select=${COLUMNS}&order=created_at.desc&limit=${MAX_ITEMS}`,
-  )) as NotificationItem[]
+  try {
+    const rows = (await rest(
+      env,
+      token,
+      `notification_events?user_id=eq.${encodeURIComponent(userId)}&select=${COLUMNS}&order=created_at.desc&limit=${MAX_ITEMS}`,
+    )) as NotificationItem[]
 
-  return json({
-    notifications: rows,
-    unread: rows.filter((row) => row.read_at === null).length,
-  })
+    return json({
+      notifications: rows,
+      unread: rows.filter((row) => row.read_at === null).length,
+      schemaReady: true,
+    })
+  } catch (cause) {
+    // The bell renders on every page, so an unapplied migration must not turn
+    // into an error badge everywhere. It reports an empty list and says why.
+    if (isMissingSchemaError(cause)) {
+      return json({ notifications: [], unread: 0, schemaReady: false })
+    }
+    throw cause
+  }
 }
 
 export async function markAllRead(env: Env, token: string, userId: string): Promise<Response> {

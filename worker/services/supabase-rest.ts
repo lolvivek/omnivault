@@ -55,3 +55,19 @@ export async function rest(
 export function firstRow<T>(rows: unknown): T | null {
   return Array.isArray(rows) && rows.length > 0 ? (rows[0] as T) : null
 }
+
+/**
+ * True when PostgREST says a table is not in its schema cache — that is, a
+ * migration has not been run yet. Callers answer with an explicit
+ * `schemaReady: false` rather than a generic database error, so the UI can say
+ * what is actually missing.
+ */
+export function isMissingSchemaError(cause: unknown): boolean {
+  if (!(cause instanceof Error)) return false
+  const detail = (cause as { detail?: string }).detail ?? ''
+  return (
+    detail.includes('does not exist') ||
+    detail.includes('Could not find the table') ||
+    detail.includes('schema cache')
+  )
+}

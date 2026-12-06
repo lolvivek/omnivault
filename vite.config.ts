@@ -126,8 +126,18 @@ export default defineConfig(({ mode }) => {
     OPENAI_API_KEY: env.OPENAI_API_KEY,
     OPENAI_BASE_URL: env.OPENAI_BASE_URL,
     CHAT_MODEL: env.CHAT_MODEL,
-    // Server-only: encrypts keys users save in Model provider.
+    // Server-only: encrypts keys users save in Model provider, and the
+    // provider tokens saved by Storage.
     AI_KEY_ENCRYPTION_SECRET: env.AI_KEY_ENCRYPTION_SECRET,
+    // Storage provider OAuth apps. Never exposed to the browser: Vite only
+    // inlines VITE_-prefixed variables, and none of these are prefixed.
+    APP_ORIGIN: env.APP_ORIGIN ?? 'http://127.0.0.1:5173',
+    GOOGLE_CLIENT_ID: env.GOOGLE_CLIENT_ID,
+    GOOGLE_CLIENT_SECRET: env.GOOGLE_CLIENT_SECRET,
+    DROPBOX_CLIENT_ID: env.DROPBOX_CLIENT_ID,
+    DROPBOX_CLIENT_SECRET: env.DROPBOX_CLIENT_SECRET,
+    ONEDRIVE_CLIENT_ID: env.ONEDRIVE_CLIENT_ID,
+    ONEDRIVE_CLIENT_SECRET: env.ONEDRIVE_CLIENT_SECRET,
   }
 
   return {

@@ -18,7 +18,29 @@ import {
   retryTask,
   runTaskNow,
 } from './routes/tasks'
+import {
+  browseStorageFiles,
+  cancelStorageTransfer,
+  completeStorageConnection,
+  connectStorageProvider,
+  copyStorageFile,
+  createStorageFolder,
+  createStorageTransfer,
+  deleteStorageFile,
+  disconnectStorageAccount,
+  downloadStorageFile,
+  listStorageAccounts,
+  listStorageProviders,
+  listStorageTransfers,
+  searchStorage,
+  storageAccountUsage,
+  syncStorageAccount,
+  updateStorageFile,
+  uploadStorageFile,
+} from './routes/storage'
 import { stepBudget } from './security/permissions'
+import { StorageError } from './storage/errors'
+import type { StorageDbEnv } from './storage/manager'
 // One PostgREST path and one error class, shared with every route module, so a
 // database failure is recognised by the router's error handling.
 import { PostgrestError, rest } from './services/supabase-rest'
@@ -66,6 +88,17 @@ export interface ApiEnv {
   CHAT_MODEL?: string
   /** Server-only secret that encrypts keys saved by users. */
   AI_KEY_ENCRYPTION_SECRET?: string
+  /**
+   * Storage provider OAuth apps, owned by the platform owner. Server-only: a
+   * client secret in the bundle would let any visitor impersonate the app.
+   */
+  APP_ORIGIN?: string
+  GOOGLE_CLIENT_ID?: string
+  GOOGLE_CLIENT_SECRET?: string
+  DROPBOX_CLIENT_ID?: string
+  DROPBOX_CLIENT_SECRET?: string
+  ONEDRIVE_CLIENT_ID?: string
+  ONEDRIVE_CLIENT_SECRET?: string
 }
 
 type ConfiguredEnv = {
@@ -1559,6 +1592,22 @@ const KAGGLE_QUOTA_ROUTE = '/api/integrations/kaggle/quota'
 const TASK_ROUTE = /^\/api\/tasks\/([0-9a-fA-F-]{36})(?:\/(run|approval|cancel|pause|retry))?$/
 const MEMORY_RECORD_ROUTE = /^\/api\/memory\/records\/([0-9a-fA-F-]{36})$/
 const NOTIFICATION_READ_ROUTE = /^\/api\/notifications\/([0-9a-fA-F-]{36})\/read$/
+
+/** Unified storage: the user's own Drive, Dropbox and OneDrive accounts. */
+const STORAGE_ACCOUNT_ROUTE = /^\/api\/storage\/accounts\/([0-9a-fA-F-]{36})(?:\/(usage|sync))?$/
+const STORAGE_TRANSFER_CANCEL_ROUTE = /^\/api\/storage\/transfers\/([0-9a-fA-F-]{36})\/cancel$/
+const STORAGE_PATHS = [
+  '/api/storage/providers',
+  '/api/storage/connect',
+  '/api/storage/callback',
+  '/api/storage/accounts',
+  '/api/storage/files',
+  '/api/storage/files/copy',
+  '/api/storage/files/folder',
+  '/api/storage/download',
+  '/api/storage/index',
+  '/api/storage/transfers',
+]
 const AGENT_PATHS = [
   '/api/agent',
   '/api/tasks',
@@ -1617,7 +1666,10 @@ async function handleRoute(request: Request, env: ApiEnv): Promise<Response> {
     !PROJECT_ROUTE.test(pathname) &&
     !TASK_ROUTE.test(pathname) &&
     !MEMORY_RECORD_ROUTE.test(pathname) &&
-    !NOTIFICATION_READ_ROUTE.test(pathname)
+    !NOTIFICATION_READ_ROUTE.test(pathname) &&
+    !STORAGE_PATHS.includes(pathname) &&
+    !STORAGE_ACCOUNT_ROUTE.test(pathname) &&
+    !STORAGE_TRANSFER_CANCEL_ROUTE.test(pathname)
   ) {
     return json({ error: 'not_found' }, 404)
   }
@@ -1638,6 +1690,21 @@ async function handleRoute(request: Request, env: ApiEnv): Promise<Response> {
     OPENAI_BASE_URL: env.OPENAI_BASE_URL,
     CHAT_MODEL: env.CHAT_MODEL,
     AI_KEY_ENCRYPTION_SECRET: env.AI_KEY_ENCRYPTION_SECRET,
+  }
+
+  // Storage needs the database plus its own OAuth apps; it never reads a model
+  // key, so the two environments are kept separate on purpose.
+  const storageEnv: StorageDbEnv = {
+    SUPABASE_URL: resolved.config.url,
+    SUPABASE_ANON_KEY: resolved.config.anonKey,
+    AI_KEY_ENCRYPTION_SECRET: env.AI_KEY_ENCRYPTION_SECRET,
+    APP_ORIGIN: env.APP_ORIGIN,
+    GOOGLE_CLIENT_ID: env.GOOGLE_CLIENT_ID,
+    GOOGLE_CLIENT_SECRET: env.GOOGLE_CLIENT_SECRET,
+    DROPBOX_CLIENT_ID: env.DROPBOX_CLIENT_ID,
+    DROPBOX_CLIENT_SECRET: env.DROPBOX_CLIENT_SECRET,
+    ONEDRIVE_CLIENT_ID: env.ONEDRIVE_CLIENT_ID,
+    ONEDRIVE_CLIENT_SECRET: env.ONEDRIVE_CLIENT_SECRET,
   }
 
   const header = request.headers.get('Authorization') ?? ''
@@ -1789,6 +1856,82 @@ async function handleRoute(request: Request, env: ApiEnv): Promise<Response> {
       return methodNotAllowed(['POST'])
     }
 
+    // ---------------------------------------------------------------------
+    // Unified storage
+    // ---------------------------------------------------------------------
+
+    if (STORAGE_PATHS.includes(pathname)) {
+      if (pathname === '/api/storage/providers') {
+        if (method !== 'GET') return methodNotAllowed(['GET'])
+        return await listStorageProviders(storageEnv)
+      }
+      if (pathname === '/api/storage/connect') {
+        if (method !== 'POST') return methodNotAllowed(['POST'])
+        return await connectStorageProvider(storageEnv, token, user.id, request)
+      }
+      if (pathname === '/api/storage/callback') {
+        if (method !== 'POST') return methodNotAllowed(['POST'])
+        return await completeStorageConnection(storageEnv, token, user.id, request)
+      }
+      if (pathname === '/api/storage/accounts') {
+        if (method !== 'GET') return methodNotAllowed(['GET'])
+        return await listStorageAccounts(storageEnv, token, user.id)
+      }
+      if (pathname === '/api/storage/index') {
+        if (method !== 'GET') return methodNotAllowed(['GET'])
+        return await searchStorage(storageEnv, token, user.id, url)
+      }
+      if (pathname === '/api/storage/download') {
+        if (method !== 'GET') return methodNotAllowed(['GET'])
+        return await downloadStorageFile(storageEnv, token, user.id, url)
+      }
+      if (pathname === '/api/storage/files/copy') {
+        if (method !== 'POST') return methodNotAllowed(['POST'])
+        return await copyStorageFile(storageEnv, token, user.id, request)
+      }
+      if (pathname === '/api/storage/files/folder') {
+        if (method !== 'POST') return methodNotAllowed(['POST'])
+        return await createStorageFolder(storageEnv, token, user.id, request)
+      }
+      if (pathname === '/api/storage/files') {
+        if (method === 'GET') return await browseStorageFiles(storageEnv, token, user.id, url)
+        if (method === 'POST') {
+          return await uploadStorageFile(storageEnv, token, user.id, url, request)
+        }
+        if (method === 'PATCH') {
+          return await updateStorageFile(storageEnv, token, user.id, url, request)
+        }
+        if (method === 'DELETE') return await deleteStorageFile(storageEnv, token, user.id, url)
+        return methodNotAllowed(['GET', 'POST', 'PATCH', 'DELETE'])
+      }
+      if (method === 'GET') return await listStorageTransfers(storageEnv, token, user.id)
+      if (method === 'POST') return await createStorageTransfer(storageEnv, token, user.id, request)
+      return methodNotAllowed(['GET', 'POST'])
+    }
+
+    const storageAccountMatch = STORAGE_ACCOUNT_ROUTE.exec(pathname)
+    if (storageAccountMatch) {
+      const connectionId = storageAccountMatch[1]
+      const action = storageAccountMatch[2]
+
+      if (action === 'usage') {
+        if (method !== 'GET') return methodNotAllowed(['GET'])
+        return await storageAccountUsage(storageEnv, token, user.id, connectionId)
+      }
+      if (action === 'sync') {
+        if (method !== 'POST') return methodNotAllowed(['POST'])
+        return await syncStorageAccount(storageEnv, token, user.id, connectionId)
+      }
+      if (method !== 'DELETE') return methodNotAllowed(['DELETE'])
+      return await disconnectStorageAccount(storageEnv, token, user.id, connectionId)
+    }
+
+    const storageCancelMatch = STORAGE_TRANSFER_CANCEL_ROUTE.exec(pathname)
+    if (storageCancelMatch) {
+      if (method !== 'POST') return methodNotAllowed(['POST'])
+      return await cancelStorageTransfer(storageEnv, token, user.id, storageCancelMatch[1])
+    }
+
     switch (pathname) {
       case '/api/me':
         if (method === 'GET') return await getMe(configured, token, user)
@@ -1830,6 +1973,9 @@ async function handleRoute(request: Request, env: ApiEnv): Promise<Response> {
         return await probeProfile(configured, token, user, url.searchParams.get('id'))
     }
   } catch (cause) {
+    if (cause instanceof StorageError) {
+      return json(cause.toBody(), cause.status)
+    }
     if (cause instanceof PostgrestError) {
       if (cause.status === 401 || cause.status === 403) {
         return json({ error: 'ACCESS_DENIED', message: 'The database refused this request.' }, 403)

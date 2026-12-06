@@ -34,16 +34,20 @@ interface NavEntry {
   icon: IconName
 }
 
-/** The bottom bar keeps four destinations; Tasks lives in the sidebar list. */
+/**
+ * The bottom bar keeps four destinations, and Storage takes one of them: it is
+ * the product's centre. Memory and Tasks stay in the sidebar list.
+ */
 const PRIMARY_NAV: NavEntry[] = [
   { key: 'home', label: 'Home', href: ROUTES.home, icon: 'home' },
+  { key: 'storage', label: 'Storage', href: ROUTES.storage, icon: 'folder' },
   { key: 'workspace', label: 'Workspace', href: ROUTES.vault, icon: 'chat' },
-  { key: 'memory', label: 'Memory', href: ROUTES.memory, icon: 'memory' },
   { key: 'connectors', label: 'Connectors', href: ROUTES.connectors, icon: 'plug' },
 ]
 
 const SIDEBAR_NAV: NavEntry[] = [
   { key: 'home', label: 'Home', href: ROUTES.home, icon: 'home' },
+  { key: 'storage', label: 'Storage', href: ROUTES.storage, icon: 'folder' },
   { key: 'workspace', label: 'Workspace', href: ROUTES.vault, icon: 'chat' },
   { key: 'tasks', label: 'Tasks', href: ROUTES.tasks, icon: 'tasks' },
   { key: 'memory', label: 'Memory', href: ROUTES.memory, icon: 'memory' },
@@ -60,6 +64,7 @@ const COLLAPSE_KEY = 'omnivault:sidebar'
 function routeKey(route: string): string {
   if (route === ROUTES.home) return 'home'
   if (route === ROUTES.tasks) return 'tasks'
+  if (route === ROUTES.storage) return 'storage'
   if (route === ROUTES.models) return 'models'
   if (route === ROUTES.memory) return 'memory'
   if (route === ROUTES.connectors) return 'connectors'
