@@ -1732,11 +1732,6 @@ async function sendChatMessage(
 }
 
 const CHAT_ROUTE = /^\/api\/chat\/threads\/([0-9a-fA-F-]{36})(\/messages)?$/
-
-function isChatPath(pathname: string): boolean {
-  return pathname === '/api/chat/threads' || CHAT_ROUTE.test(pathname)
-}
-
 const PROVIDER_KEY_ROUTE = /^\/api\/chat\/provider\/([0-9a-fA-F-]{36})(\/active|\/test)?$/
 const MEMORY_ROUTE = /^\/api\/storage\/memory\/([0-9a-fA-F-]{36})$/
 const PROJECT_ROUTE = /^\/api\/projects\/([0-9a-fA-F-]{36})$/
@@ -1751,38 +1746,342 @@ const NOTIFICATION_READ_ROUTE = /^\/api\/notifications\/([0-9a-fA-F-]{36})\/read
 /** Unified storage: the user's own Drive, Dropbox and OneDrive accounts. */
 const STORAGE_ACCOUNT_ROUTE = /^\/api\/storage\/accounts\/([0-9a-fA-F-]{36})(?:\/(usage|sync))?$/
 const STORAGE_TRANSFER_CANCEL_ROUTE = /^\/api\/storage\/transfers\/([0-9a-fA-F-]{36})\/cancel$/
-const STORAGE_PATHS = [
-  '/api/storage/providers',
-  '/api/storage/connect',
-  '/api/storage/callback',
-  '/api/storage/accounts',
-  '/api/storage/files',
-  '/api/storage/files/copy',
-  '/api/storage/files/folder',
-  '/api/storage/download',
-  '/api/storage/index',
-  '/api/storage/transfers',
-]
-const AGENT_PATHS = [
-  '/api/agent',
-  '/api/tasks',
-  '/api/memory/records',
-  '/api/memory/paused',
-  '/api/notifications',
-  '/api/notifications/read-all',
+
+/** Everything a handler needs, resolved once per request. */
+interface RouteContext {
+  env: ApiEnv
+  request: Request
+  url: URL
+  method: string
+  configured: ConfiguredEnv
+  storageEnv: StorageDbEnv
+  token: string
+  user: VerifiedUser
+  /** Captured path groups, in the order the expression names them. */
+  params: string[]
+}
+
+type RouteHandler = (context: RouteContext) => Promise<Response>
+
+interface Route {
+  /** Captured groups for this path, or null when the path is not this route. */
+  match: (pathname: string) => string[] | null
+  handle: RouteHandler
+}
+
+function exact(path: string, handle: RouteHandler): Route {
+  return { match: (pathname) => (pathname === path ? [] : null), handle }
+}
+
+function pattern(expression: RegExp, handle: RouteHandler): Route {
+  return {
+    match: (pathname) => {
+      const found = expression.exec(pathname)
+      return found ? found.slice(1) : null
+    },
+    handle,
+  }
+}
+
+/**
+ * Every path the API serves, and where each one goes.
+ *
+ * This used to be two lists: one that decided which paths need a session, and a
+ * separate chain that decided which handler ran. A path added to the first and
+ * forgotten in the second was accepted and then answered by the chain's default
+ * branch, a profile lookup. The storage API shipped through that gap, and
+ * production answered 404 for routes the pages were already calling.
+ *
+ * One entry now registers a path and runs it, so the two cannot disagree, and a
+ * path that is not here can only produce 404. The client contract test in
+ * `worker/route-table.test.ts` compares this table with the paths the pages
+ * request.
+ */
+const ROUTES: readonly Route[] = [
+  // ---------------------------------------------------------------------
+  // Chat, threads and provider keys
+  // ---------------------------------------------------------------------
+
+  exact('/api/chat/threads', async ({ method, configured, token, user, request }) => {
+    if (method === 'GET') return await listThreads(configured, token)
+    if (method === 'POST') return await createThread(configured, token, user, request)
+    return methodNotAllowed(['GET', 'POST'])
+  }),
+
+  pattern(CHAT_ROUTE, async ({ params, method, configured, token, user, request }) => {
+    const [threadId, messageRoute] = params
+    if (messageRoute) {
+      if (method === 'GET') return await listMessages(configured, token, threadId)
+      if (method === 'POST') return await sendChatMessage(configured, token, user, threadId, request)
+      return methodNotAllowed(['GET', 'POST'])
+    }
+    if (method === 'DELETE') return await deleteThread(configured, token, threadId)
+    return methodNotAllowed(['DELETE'])
+  }),
+
+  exact('/api/chat/provider', async ({ method, configured, token, user, request }) => {
+    if (method === 'GET') return await listProviderKeys(configured, token, user)
+    if (method === 'POST') return await saveProvider(configured, token, user, request)
+    return methodNotAllowed(['GET', 'POST'])
+  }),
+
+  pattern(PROVIDER_KEY_ROUTE, async ({ params, method, configured, token, user }) => {
+    const [keyId, action] = params
+    if (action === '/test') {
+      if (method === 'POST') return await testProviderKey(configured, token, user, keyId)
+      return methodNotAllowed(['POST'])
+    }
+    if (action === '/active') {
+      if (method === 'POST') return await activateProviderKey(configured, token, user, keyId)
+      return methodNotAllowed(['POST'])
+    }
+    if (method === 'DELETE') return await deleteProviderKey(configured, token, user, keyId)
+    return methodNotAllowed(['DELETE'])
+  }),
+
+  exact(PLATFORM_MODEL_ROUTE, async ({ method, configured, token, user }) => {
+    if (method === 'POST') return await activatePlatformModel(configured, token, user)
+    return methodNotAllowed(['POST'])
+  }),
+
+  // ---------------------------------------------------------------------
+  // Profile, settings and projects
+  // ---------------------------------------------------------------------
+
+  exact('/api/me', async ({ method, configured, token, user, request }) => {
+    if (method === 'GET') return await getMe(configured, token, user)
+    if (method === 'PATCH') return await updateMe(configured, token, user, request)
+    return methodNotAllowed(['GET', 'PATCH'])
+  }),
+
+  exact('/api/settings', async ({ method, configured, token, user, request }) => {
+    if (method === 'GET') return await getSettings(configured, token, user)
+    if (method === 'PATCH') return await updateSettings(configured, token, user, request)
+    return methodNotAllowed(['GET', 'PATCH'])
+  }),
+
+  exact('/api/probe/profile', async ({ url, method, configured, token, user }) => {
+    if (method !== 'GET') return methodNotAllowed(['GET'])
+    return await probeProfile(configured, token, user, url.searchParams.get('id'))
+  }),
+
+  exact('/api/projects', async ({ method, configured, token, user, request }) => {
+    if (method === 'GET') return await listProjects(configured, token, user)
+    if (method === 'POST') return await saveProject(configured, token, user, request)
+    return methodNotAllowed(['GET', 'POST'])
+  }),
+
+  pattern(PROJECT_ROUTE, async ({ params, method, configured, token, user, request }) => {
+    const projectId = params[0]
+    if (method === 'PATCH') return await saveProject(configured, token, user, request, projectId)
+    if (method === 'DELETE') return await deleteProject(configured, token, user, projectId)
+    return methodNotAllowed(['PATCH', 'DELETE'])
+  }),
+
+  // ---------------------------------------------------------------------
+  // Agent mode, tasks, memory and notifications
+  // ---------------------------------------------------------------------
+
+  exact('/api/agent', async ({ env, url, method, configured, token, user }) => {
+    if (method !== 'GET') return methodNotAllowed(['GET'])
+    const requested = Number(url.searchParams.get('level') ?? '1')
+    const level = isPermissionLevel(requested) ? requested : 1
+    const savedKeys = (await rest(
+      configured,
+      token,
+      `user_ai_keys?user_id=eq.${encodeURIComponent(user.id)}&select=id&limit=1`,
+    )) as Array<{ id: string }>
+
+    return json({
+      tools: toolsForLevel(level),
+      maxSteps: stepBudget(level),
+      modelConfigured: Boolean((env.OPENAI_API_KEY ?? '').trim()) || savedKeys.length > 0,
+    })
+  }),
+
+  exact('/api/tasks', async ({ method, configured, token, user, request }) => {
+    if (method === 'GET') return await listTasks(configured, token, user.id)
+    if (method === 'POST') return await createTask(configured, token, user.id, request)
+    return methodNotAllowed(['GET', 'POST'])
+  }),
+
+  pattern(TASK_ROUTE, async ({ params, method, configured, token, user, request }) => {
+    const [taskId, action] = params
+
+    if (!action) {
+      if (method === 'GET') return await getTask(configured, token, user.id, taskId)
+      if (method === 'DELETE') return await deleteTask(configured, token, user.id, taskId)
+      return methodNotAllowed(['GET', 'DELETE'])
+    }
+
+    if (method !== 'POST') return methodNotAllowed(['POST'])
+    if (action === 'run') return await runTaskNow(configured, token, user.id, taskId)
+    if (action === 'approval') {
+      return await decideTaskApproval(configured, token, user.id, taskId, request)
+    }
+    if (action === 'cancel') return await cancelTask(configured, token, user.id, taskId)
+    if (action === 'pause') return await pauseTask(configured, token, user.id, taskId)
+    return await retryTask(configured, token, user.id, taskId)
+  }),
+
+  exact('/api/memory/records', async ({ url, method, configured, token, user, request }) => {
+    if (method === 'GET') return await listStructuredMemories(configured, token, user.id, url)
+    if (method === 'POST') return await createStructuredMemory(configured, token, user.id, request)
+    return methodNotAllowed(['GET', 'POST'])
+  }),
+
+  exact('/api/memory/paused', async ({ method, configured, token, user, request }) => {
+    if (method === 'POST') return await setMemoryPaused(configured, token, user.id, request)
+    return methodNotAllowed(['POST'])
+  }),
+
+  pattern(MEMORY_RECORD_ROUTE, async ({ params, method, configured, token, user, request }) => {
+    const memoryId = params[0]
+    if (method === 'PATCH') return await updateStructuredMemory(configured, token, user.id, memoryId, request)
+    if (method === 'DELETE') return await deleteStructuredMemory(configured, token, user.id, memoryId)
+    return methodNotAllowed(['PATCH', 'DELETE'])
+  }),
+
+  exact('/api/notifications', async ({ method, configured, token, user }) => {
+    if (method === 'GET') return await listNotifications(configured, token, user.id)
+    if (method === 'DELETE') return await clearNotifications(configured, token, user.id)
+    return methodNotAllowed(['GET', 'DELETE'])
+  }),
+
+  exact('/api/notifications/read-all', async ({ method, configured, token, user }) => {
+    if (method === 'POST') return await markAllRead(configured, token, user.id)
+    return methodNotAllowed(['POST'])
+  }),
+
+  pattern(NOTIFICATION_READ_ROUTE, async ({ params, method, configured, token, user }) => {
+    if (method === 'POST') return await markRead(configured, token, user.id, params[0])
+    return methodNotAllowed(['POST'])
+  }),
+
+  // ---------------------------------------------------------------------
+  // Unified storage
+  // ---------------------------------------------------------------------
+
+  exact('/api/storage/providers', async ({ method, storageEnv }) => {
+    if (method !== 'GET') return methodNotAllowed(['GET'])
+    return await listStorageProviders(storageEnv)
+  }),
+
+  exact('/api/storage/connect', async ({ method, storageEnv, token, user, request }) => {
+    if (method !== 'POST') return methodNotAllowed(['POST'])
+    return await connectStorageProvider(storageEnv, token, user.id, request)
+  }),
+
+  exact('/api/storage/callback', async ({ method, storageEnv, token, user, request }) => {
+    if (method !== 'POST') return methodNotAllowed(['POST'])
+    return await completeStorageConnection(storageEnv, token, user.id, request)
+  }),
+
+  exact('/api/storage/accounts', async ({ method, storageEnv, token, user }) => {
+    if (method !== 'GET') return methodNotAllowed(['GET'])
+    return await listStorageAccounts(storageEnv, token, user.id)
+  }),
+
+  pattern(STORAGE_ACCOUNT_ROUTE, async ({ params, method, storageEnv, token, user }) => {
+    const [connectionId, action] = params
+
+    if (action === 'usage') {
+      if (method !== 'GET') return methodNotAllowed(['GET'])
+      return await storageAccountUsage(storageEnv, token, user.id, connectionId)
+    }
+    if (action === 'sync') {
+      if (method !== 'POST') return methodNotAllowed(['POST'])
+      return await syncStorageAccount(storageEnv, token, user.id, connectionId)
+    }
+    if (method !== 'DELETE') return methodNotAllowed(['DELETE'])
+    return await disconnectStorageAccount(storageEnv, token, user.id, connectionId)
+  }),
+
+  exact('/api/storage/index', async ({ url, method, storageEnv, token, user }) => {
+    if (method !== 'GET') return methodNotAllowed(['GET'])
+    return await searchStorage(storageEnv, token, user.id, url)
+  }),
+
+  exact('/api/storage/download', async ({ url, method, storageEnv, token, user }) => {
+    if (method !== 'GET') return methodNotAllowed(['GET'])
+    return await downloadStorageFile(storageEnv, token, user.id, url)
+  }),
+
+  exact('/api/storage/files/copy', async ({ method, storageEnv, token, user, request }) => {
+    if (method !== 'POST') return methodNotAllowed(['POST'])
+    return await copyStorageFile(storageEnv, token, user.id, request)
+  }),
+
+  exact('/api/storage/files/folder', async ({ method, storageEnv, token, user, request }) => {
+    if (method !== 'POST') return methodNotAllowed(['POST'])
+    return await createStorageFolder(storageEnv, token, user.id, request)
+  }),
+
+  exact('/api/storage/files', async ({ url, method, storageEnv, token, user, request }) => {
+    if (method === 'GET') return await browseStorageFiles(storageEnv, token, user.id, url)
+    if (method === 'POST') return await uploadStorageFile(storageEnv, token, user.id, url, request)
+    if (method === 'PATCH') return await updateStorageFile(storageEnv, token, user.id, url, request)
+    if (method === 'DELETE') return await deleteStorageFile(storageEnv, token, user.id, url)
+    return methodNotAllowed(['GET', 'POST', 'PATCH', 'DELETE'])
+  }),
+
+  exact('/api/storage/transfers', async ({ method, storageEnv, token, user, request }) => {
+    if (method === 'GET') return await listStorageTransfers(storageEnv, token, user.id)
+    if (method === 'POST') return await createStorageTransfer(storageEnv, token, user.id, request)
+    return methodNotAllowed(['GET', 'POST'])
+  }),
+
+  pattern(STORAGE_TRANSFER_CANCEL_ROUTE, async ({ params, method, storageEnv, token, user }) => {
+    if (method !== 'POST') return methodNotAllowed(['POST'])
+    return await cancelStorageTransfer(storageEnv, token, user.id, params[0])
+  }),
+
+  exact('/api/storage/memory', async ({ method, configured, token, user, request }) => {
+    if (method === 'GET') return await listMemory(configured, token, user)
+    if (method === 'POST') return await addMemory(configured, token, user, request)
+    return methodNotAllowed(['GET', 'POST'])
+  }),
+
+  pattern(MEMORY_ROUTE, async ({ params, method, configured, token, user }) => {
+    if (method !== 'DELETE') return methodNotAllowed(['DELETE'])
+    return await deleteMemory(configured, token, user, params[0])
+  }),
+
+  // ---------------------------------------------------------------------
+  // Integrations
+  // ---------------------------------------------------------------------
+
+  exact('/api/integrations/kaggle', async ({ method, configured, token, user, request }) => {
+    if (method === 'GET') return await kaggleConnectionStatus(configured, token, user)
+    if (method === 'POST') return await connectKaggle(configured, token, user, request)
+    if (method === 'DELETE') return await disconnectKaggle(configured, token, user)
+    return methodNotAllowed(['GET', 'POST', 'DELETE'])
+  }),
+
+  exact(KAGGLE_QUOTA_ROUTE, async ({ method, configured, token, user }) => {
+    if (method !== 'GET') return methodNotAllowed(['GET'])
+    return await kaggleQuota(configured, token, user)
+  }),
 ]
 
-const PROTECTED_PATHS = [
-  '/api/me',
-  '/api/settings',
-  '/api/probe/profile',
-  '/api/chat/provider',
-  PLATFORM_MODEL_ROUTE,
-  '/api/projects',
-  '/api/storage/memory',
-  '/api/integrations/kaggle',
-  KAGGLE_QUOTA_ROUTE,
-]
+interface MatchedRoute {
+  handle: RouteHandler
+  params: string[]
+}
+
+/** The one lookup: it decides whether a path exists and who answers it. */
+function matchRoute(pathname: string): MatchedRoute | null {
+  for (const route of ROUTES) {
+    const params = route.match(pathname)
+    if (params) return { handle: route.handle, params }
+  }
+  return null
+}
+
+/** True when the API serves this path. The client contract test uses it. */
+export function isRegisteredRoute(pathname: string): boolean {
+  return matchRoute(pathname) !== null
+}
 
 /**
  * Public entry point: routes the request, then stamps the security headers on
@@ -1812,22 +2111,8 @@ async function handleRoute(request: Request, env: ApiEnv): Promise<Response> {
     })
   }
 
-  if (
-    !PROTECTED_PATHS.includes(pathname) &&
-    !AGENT_PATHS.includes(pathname) &&
-    !isChatPath(pathname) &&
-    !PROVIDER_KEY_ROUTE.test(pathname) &&
-    !MEMORY_ROUTE.test(pathname) &&
-    !PROJECT_ROUTE.test(pathname) &&
-    !TASK_ROUTE.test(pathname) &&
-    !MEMORY_RECORD_ROUTE.test(pathname) &&
-    !NOTIFICATION_READ_ROUTE.test(pathname) &&
-    !STORAGE_PATHS.includes(pathname) &&
-    !STORAGE_ACCOUNT_ROUTE.test(pathname) &&
-    !STORAGE_TRANSFER_CANCEL_ROUTE.test(pathname)
-  ) {
-    return json({ error: 'not_found' }, 404)
-  }
+  const matched = matchRoute(pathname)
+  if (!matched) return json({ error: 'not_found' }, 404)
 
   if (!resolved.ok) {
     return json(
@@ -1873,265 +2158,17 @@ async function handleRoute(request: Request, env: ApiEnv): Promise<Response> {
   if (!user) return unauthorized('invalid_or_expired_token')
 
   try {
-    if (pathname === '/api/chat/threads') {
-      if (method === 'GET') return await listThreads(configured, token)
-      if (method === 'POST') return await createThread(configured, token, user, request)
-      return methodNotAllowed(['GET', 'POST'])
-    }
-
-    const chatMatch = CHAT_ROUTE.exec(pathname)
-    if (chatMatch) {
-      const threadId = chatMatch[1]
-      const isMessageRoute = Boolean(chatMatch[2])
-
-      if (isMessageRoute) {
-        if (method === 'GET') return await listMessages(configured, token, threadId)
-        if (method === 'POST') return await sendChatMessage(configured, token, user, threadId, request)
-        return methodNotAllowed(['GET', 'POST'])
-      }
-
-      if (method === 'DELETE') return await deleteThread(configured, token, threadId)
-      return methodNotAllowed(['DELETE'])
-    }
-
-    const keyMatch = PROVIDER_KEY_ROUTE.exec(pathname)
-    if (keyMatch) {
-      const keyId = keyMatch[1]
-      const action = keyMatch[2]
-      if (action === '/test') {
-        if (method === 'POST') return await testProviderKey(configured, token, user, keyId)
-        return methodNotAllowed(['POST'])
-      }
-      if (action === '/active') {
-        if (method === 'POST') return await activateProviderKey(configured, token, user, keyId)
-        return methodNotAllowed(['POST'])
-      }
-      if (method === 'DELETE') return await deleteProviderKey(configured, token, user, keyId)
-      return methodNotAllowed(['DELETE'])
-    }
-
-    if (pathname === PLATFORM_MODEL_ROUTE) {
-      if (method === 'POST') return await activatePlatformModel(configured, token, user)
-      return methodNotAllowed(['POST'])
-    }
-
-    const projectMatch = PROJECT_ROUTE.exec(pathname)
-    if (projectMatch) {
-      const projectId = projectMatch[1]
-      if (method === 'PATCH') return await saveProject(configured, token, user, request, projectId)
-      if (method === 'DELETE') return await deleteProject(configured, token, user, projectId)
-      return methodNotAllowed(['PATCH', 'DELETE'])
-    }
-
-    const memoryMatch = MEMORY_ROUTE.exec(pathname)
-    if (memoryMatch) {
-      if (method === 'DELETE') return await deleteMemory(configured, token, user, memoryMatch[1])
-      return methodNotAllowed(['DELETE'])
-    }
-
-    // ---------------------------------------------------------------------
-    // Agent mode, tasks, structured memory and notifications
-    // ---------------------------------------------------------------------
-
-    if (pathname === '/api/agent') {
-      if (method !== 'GET') return methodNotAllowed(['GET'])
-      const requested = Number(url.searchParams.get('level') ?? '1')
-      const level = isPermissionLevel(requested) ? requested : 1
-      const savedKeys = (await rest(
-        configured,
-        token,
-        `user_ai_keys?user_id=eq.${encodeURIComponent(user.id)}&select=id&limit=1`,
-      )) as Array<{ id: string }>
-
-      return json({
-        tools: toolsForLevel(level),
-        maxSteps: stepBudget(level),
-        modelConfigured: Boolean((env.OPENAI_API_KEY ?? '').trim()) || savedKeys.length > 0,
-      })
-    }
-
-    if (pathname === '/api/tasks') {
-      if (method === 'GET') return await listTasks(configured, token, user.id)
-      if (method === 'POST') return await createTask(configured, token, user.id, request)
-      return methodNotAllowed(['GET', 'POST'])
-    }
-
-    const taskMatch = TASK_ROUTE.exec(pathname)
-    if (taskMatch) {
-      const taskId = taskMatch[1]
-      const action = taskMatch[2]
-
-      if (!action) {
-        if (method === 'GET') return await getTask(configured, token, user.id, taskId)
-        if (method === 'DELETE') return await deleteTask(configured, token, user.id, taskId)
-        return methodNotAllowed(['GET', 'DELETE'])
-      }
-
-      if (method !== 'POST') return methodNotAllowed(['POST'])
-      if (action === 'run') return await runTaskNow(configured, token, user.id, taskId)
-      if (action === 'approval') {
-        return await decideTaskApproval(configured, token, user.id, taskId, request)
-      }
-      if (action === 'cancel') return await cancelTask(configured, token, user.id, taskId)
-      if (action === 'pause') return await pauseTask(configured, token, user.id, taskId)
-      return await retryTask(configured, token, user.id, taskId)
-    }
-
-    if (pathname === '/api/memory/records') {
-      if (method === 'GET') return await listStructuredMemories(configured, token, user.id, url)
-      if (method === 'POST') return await createStructuredMemory(configured, token, user.id, request)
-      return methodNotAllowed(['GET', 'POST'])
-    }
-
-    if (pathname === '/api/memory/paused') {
-      if (method === 'POST') return await setMemoryPaused(configured, token, user.id, request)
-      return methodNotAllowed(['POST'])
-    }
-
-    const memoryRecordMatch = MEMORY_RECORD_ROUTE.exec(pathname)
-    if (memoryRecordMatch) {
-      if (method === 'PATCH') {
-        return await updateStructuredMemory(configured, token, user.id, memoryRecordMatch[1], request)
-      }
-      if (method === 'DELETE') {
-        return await deleteStructuredMemory(configured, token, user.id, memoryRecordMatch[1])
-      }
-      return methodNotAllowed(['PATCH', 'DELETE'])
-    }
-
-    if (pathname === '/api/notifications') {
-      if (method === 'GET') return await listNotifications(configured, token, user.id)
-      if (method === 'DELETE') return await clearNotifications(configured, token, user.id)
-      return methodNotAllowed(['GET', 'DELETE'])
-    }
-
-    if (pathname === '/api/notifications/read-all') {
-      if (method === 'POST') return await markAllRead(configured, token, user.id)
-      return methodNotAllowed(['POST'])
-    }
-
-    const notificationMatch = NOTIFICATION_READ_ROUTE.exec(pathname)
-    if (notificationMatch) {
-      if (method === 'POST') return await markRead(configured, token, user.id, notificationMatch[1])
-      return methodNotAllowed(['POST'])
-    }
-
-    // ---------------------------------------------------------------------
-    // Unified storage
-    // ---------------------------------------------------------------------
-
-    if (STORAGE_PATHS.includes(pathname)) {
-      if (pathname === '/api/storage/providers') {
-        if (method !== 'GET') return methodNotAllowed(['GET'])
-        return await listStorageProviders(storageEnv)
-      }
-      if (pathname === '/api/storage/connect') {
-        if (method !== 'POST') return methodNotAllowed(['POST'])
-        return await connectStorageProvider(storageEnv, token, user.id, request)
-      }
-      if (pathname === '/api/storage/callback') {
-        if (method !== 'POST') return methodNotAllowed(['POST'])
-        return await completeStorageConnection(storageEnv, token, user.id, request)
-      }
-      if (pathname === '/api/storage/accounts') {
-        if (method !== 'GET') return methodNotAllowed(['GET'])
-        return await listStorageAccounts(storageEnv, token, user.id)
-      }
-      if (pathname === '/api/storage/index') {
-        if (method !== 'GET') return methodNotAllowed(['GET'])
-        return await searchStorage(storageEnv, token, user.id, url)
-      }
-      if (pathname === '/api/storage/download') {
-        if (method !== 'GET') return methodNotAllowed(['GET'])
-        return await downloadStorageFile(storageEnv, token, user.id, url)
-      }
-      if (pathname === '/api/storage/files/copy') {
-        if (method !== 'POST') return methodNotAllowed(['POST'])
-        return await copyStorageFile(storageEnv, token, user.id, request)
-      }
-      if (pathname === '/api/storage/files/folder') {
-        if (method !== 'POST') return methodNotAllowed(['POST'])
-        return await createStorageFolder(storageEnv, token, user.id, request)
-      }
-      if (pathname === '/api/storage/files') {
-        if (method === 'GET') return await browseStorageFiles(storageEnv, token, user.id, url)
-        if (method === 'POST') {
-          return await uploadStorageFile(storageEnv, token, user.id, url, request)
-        }
-        if (method === 'PATCH') {
-          return await updateStorageFile(storageEnv, token, user.id, url, request)
-        }
-        if (method === 'DELETE') return await deleteStorageFile(storageEnv, token, user.id, url)
-        return methodNotAllowed(['GET', 'POST', 'PATCH', 'DELETE'])
-      }
-      if (method === 'GET') return await listStorageTransfers(storageEnv, token, user.id)
-      if (method === 'POST') return await createStorageTransfer(storageEnv, token, user.id, request)
-      return methodNotAllowed(['GET', 'POST'])
-    }
-
-    const storageAccountMatch = STORAGE_ACCOUNT_ROUTE.exec(pathname)
-    if (storageAccountMatch) {
-      const connectionId = storageAccountMatch[1]
-      const action = storageAccountMatch[2]
-
-      if (action === 'usage') {
-        if (method !== 'GET') return methodNotAllowed(['GET'])
-        return await storageAccountUsage(storageEnv, token, user.id, connectionId)
-      }
-      if (action === 'sync') {
-        if (method !== 'POST') return methodNotAllowed(['POST'])
-        return await syncStorageAccount(storageEnv, token, user.id, connectionId)
-      }
-      if (method !== 'DELETE') return methodNotAllowed(['DELETE'])
-      return await disconnectStorageAccount(storageEnv, token, user.id, connectionId)
-    }
-
-    const storageCancelMatch = STORAGE_TRANSFER_CANCEL_ROUTE.exec(pathname)
-    if (storageCancelMatch) {
-      if (method !== 'POST') return methodNotAllowed(['POST'])
-      return await cancelStorageTransfer(storageEnv, token, user.id, storageCancelMatch[1])
-    }
-
-    switch (pathname) {
-      case '/api/me':
-        if (method === 'GET') return await getMe(configured, token, user)
-        if (method === 'PATCH') return await updateMe(configured, token, user, request)
-        return methodNotAllowed(['GET', 'PATCH'])
-
-      case '/api/chat/provider':
-        if (method === 'GET') return await listProviderKeys(configured, token, user)
-        if (method === 'POST') return await saveProvider(configured, token, user, request)
-        return methodNotAllowed(['GET', 'POST'])
-
-      case '/api/projects':
-        if (method === 'GET') return await listProjects(configured, token, user)
-        if (method === 'POST') return await saveProject(configured, token, user, request)
-        return methodNotAllowed(['GET', 'POST'])
-
-      case '/api/storage/memory':
-        if (method === 'GET') return await listMemory(configured, token, user)
-        if (method === 'POST') return await addMemory(configured, token, user, request)
-        return methodNotAllowed(['GET', 'POST'])
-
-      case '/api/integrations/kaggle':
-        if (method === 'GET') return await kaggleConnectionStatus(configured, token, user)
-        if (method === 'POST') return await connectKaggle(configured, token, user, request)
-        if (method === 'DELETE') return await disconnectKaggle(configured, token, user)
-        return methodNotAllowed(['GET', 'POST', 'DELETE'])
-
-      case KAGGLE_QUOTA_ROUTE:
-        if (method === 'GET') return await kaggleQuota(configured, token, user)
-        return methodNotAllowed(['GET'])
-
-      case '/api/settings':
-        if (method === 'GET') return await getSettings(configured, token, user)
-        if (method === 'PATCH') return await updateSettings(configured, token, user, request)
-        return methodNotAllowed(['GET', 'PATCH'])
-
-      default:
-        if (method !== 'GET') return methodNotAllowed(['GET'])
-        return await probeProfile(configured, token, user, url.searchParams.get('id'))
-    }
+    return await matched.handle({
+      env,
+      request,
+      url,
+      method,
+      configured,
+      storageEnv,
+      token,
+      user,
+      params: matched.params,
+    })
   } catch (cause) {
     if (cause instanceof StorageError) {
       return json(cause.toBody(), cause.status)
