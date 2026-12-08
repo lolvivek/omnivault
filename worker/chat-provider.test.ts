@@ -285,7 +285,9 @@ describe('streamDeltas', () => {
     const body = new ReadableStream<Uint8Array>({
       start(controller) {
         controller.enqueue(encoder.encode('data: {"choices":[{"delta":{"content":"Hel"}}]}\r'))
-        controller.enqueue(encoder.encode('\n\r\ndata: {"choices":[{"delta":{"content":"lo"}}]}\r\n\r\ndata: [DONE]\r\n\r\n'))
+        controller.enqueue(
+          encoder.encode('\n\r\ndata: {"choices":[{"delta":{"content":"lo"}}]}\r\n\r\ndata: [DONE]\r\n\r\n'),
+        )
         controller.close()
       },
     })
