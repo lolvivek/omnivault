@@ -1,0 +1,1021 @@
+/* =========================================================================
+   INDUSTRIAL BRUTALISM — dark tactical telemetry substrate.
+
+   Loaded after styles.css. The base sheet still owns every class name and
+   layout; this layer replaces its surface language: glass and gradient panels
+   become flat CRT plates, radii and shadows go to zero, metadata becomes
+   monospace telemetry, and one hazard red carries every alert. The light
+   theme keeps the same geometry on a newsprint substrate.
+   ========================================================================= */
+
+:root {
+  --font-sans: 'Helvetica Neue', Helvetica, Inter, 'Segoe UI', Arial, sans-serif;
+  --font-display: 'Helvetica Neue', 'Arial Black', 'Archivo Black', Inter, 'Segoe UI', sans-serif;
+  --font-mono:
+    'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', ui-monospace, SFMono-Regular, Menlo, Consolas,
+    monospace;
+
+  --bg: #0a0a0a;
+  --bg-deep: #000000;
+  --glow-a: transparent;
+  --glow-b: transparent;
+
+  --surface: #101010;
+  --surface-solid: #0d0d0d;
+  --surface-2: #151515;
+  --surface-3: #1c1c1c;
+  --surface-input: #0b0b0b;
+
+  --line: #262626;
+  --line-strong: #3d3d3d;
+
+  --text: #eaeaea;
+  --text-soft: #c8c8c8;
+  --muted: #8b8b8b;
+
+  --accent: #e61919;
+  --accent-2: #e61919;
+  --accent-soft: rgba(230, 25, 25, 0.12);
+  --accent-line: #e61919;
+
+  --ok: #4af626;
+  --warn: #eaeaea;
+  --danger: #ff2a2a;
+
+  --r-xs: 0px;
+  --r-sm: 0px;
+  --r-md: 0px;
+  --r-lg: 0px;
+  --r-xl: 0px;
+  --r-full: 0px;
+
+  --shadow-sm: none;
+  --shadow-md: none;
+  --shadow-lg: none;
+  --inset-top: none;
+
+  --rail: 248px;
+  --topbar: 56px;
+  --dur: 120ms;
+}
+
+/* Swiss print substrate for the light theme: newsprint, carbon rules, same red. */
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme='dark']) {
+    color-scheme: light;
+    --bg: #f4f4f0;
+    --bg-deep: #ffffff;
+    --surface: #fbfbf7;
+    --surface-solid: #ffffff;
+    --surface-2: #f4f4f0;
+    --surface-3: #e9e7e0;
+    --surface-input: #ffffff;
+    --line: #c9c6bc;
+    --line-strong: #101010;
+    --text: #0b0b0b;
+    --text-soft: #202020;
+    --muted: #575757;
+    --accent-soft: rgba(230, 25, 25, 0.1);
+    /* Phosphor green does not belong on newsprint; this is the print ink. */
+    --ok: #0b6b2f;
+  }
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+  --bg: #f4f4f0;
+  --bg-deep: #ffffff;
+  --surface: #fbfbf7;
+  --surface-solid: #ffffff;
+  --surface-2: #f4f4f0;
+  --surface-3: #e9e7e0;
+  --surface-input: #ffffff;
+  --line: #c9c6bc;
+  --line-strong: #101010;
+  --text: #0b0b0b;
+  --text-soft: #202020;
+  --muted: #575757;
+  --accent-soft: rgba(230, 25, 25, 0.1);
+  --ok: #0b6b2f;
+}
+
+/* No rounded corner, soft shadow or blur survives this system. */
+*,
+*::before,
+*::after {
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  text-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+body {
+  font-family: var(--font-sans);
+  font-size: 15px;
+  letter-spacing: 0;
+  background: var(--bg);
+  overflow-x: clip;
+}
+
+/* The substrate: a scan sweep instead of ambient light washes. */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  block-size: 100%;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.022) 0 1px, transparent 1px 3px),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.02), transparent 30%);
+}
+
+:root[data-theme='light'] body::before {
+  background: repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.04) 0 1px, transparent 1px 4px);
+}
+
+#root {
+  position: relative;
+  z-index: 1;
+}
+
+::selection {
+  background: var(--accent);
+  color: #fff;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+::-webkit-scrollbar {
+  inline-size: 10px;
+  block-size: 10px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--line-strong);
+  border: 0;
+  background-clip: border-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--accent);
+}
+
+/* ------------------------------------------------------------- type scale --- */
+
+h1,
+h2,
+h3,
+h4 {
+  font-family: var(--font-display);
+  font-weight: 800;
+  line-height: 0.94;
+  letter-spacing: -0.035em;
+  text-transform: uppercase;
+  text-wrap: balance;
+}
+
+h1 {
+  font-size: clamp(1.75rem, 3.4vw, 2.6rem);
+}
+
+h2 {
+  font-size: clamp(1.05rem, 1.6vw, 1.25rem);
+  letter-spacing: -0.02em;
+}
+
+h3 {
+  font-size: 0.95rem;
+}
+
+p,
+li {
+  line-height: 1.5;
+}
+
+/* Every label, chip and counter becomes instrument text. */
+.eyebrow,
+.nav-group,
+.meta,
+.pill,
+.smaller,
+.bubble-files,
+.hero-status,
+.resource-indicator,
+.resource-indicators,
+.kaggle-resource,
+.thread-date,
+.chip-name,
+.model-current,
+.composer-meta,
+.composer-signals,
+.agent-active-skill,
+.palette-trigger kbd,
+kbd,
+samp,
+output,
+.quota-label,
+.connector-badges,
+.settings-note,
+.field-hint {
+  font-family: var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+  font-size: 0.66rem;
+}
+
+.eyebrow,
+.nav-group {
+  color: var(--muted);
+}
+
+.muted.smaller,
+.composer-hint {
+  text-transform: none;
+  letter-spacing: 0.04em;
+}
+
+/* ASCII framing on the structural labels: [ … ] */
+.eyebrow::before {
+  content: '[ ';
+  color: var(--accent);
+}
+
+.eyebrow::after {
+  content: ' ]';
+  color: var(--accent);
+}
+
+/* ---------------------------------------------------------------- controls --- */
+
+.primary,
+.secondary,
+.ghost,
+.danger {
+  min-block-size: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--line-strong);
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  background: transparent;
+  color: var(--text);
+  transition:
+    background var(--dur) linear,
+    color var(--dur) linear,
+    border-color var(--dur) linear;
+}
+
+.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.primary:hover {
+  background: #ff2a2a;
+  border-color: #ff2a2a;
+  color: #fff;
+}
+
+.secondary:hover,
+.ghost:hover {
+  background: var(--surface-3);
+  color: var(--text);
+}
+
+.ghost {
+  border-color: transparent;
+  color: var(--text-soft);
+}
+
+.ghost:hover {
+  border-color: var(--line-strong);
+}
+
+.primary:active,
+.secondary:active,
+.ghost:active {
+  transform: none;
+}
+
+.icon-button {
+  border: 1px solid transparent;
+  color: var(--text-soft);
+}
+
+.icon-button:hover {
+  background: transparent;
+  border-color: var(--line-strong);
+  color: var(--accent);
+}
+
+input,
+select,
+textarea {
+  border: 1px solid var(--line-strong);
+  background: var(--surface-input);
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  letter-spacing: 0.02em;
+}
+
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  border-color: var(--accent);
+  box-shadow: none;
+  outline: none;
+}
+
+.pill {
+  padding: 2px 7px;
+  border: 1px solid var(--line-strong);
+  background: transparent;
+  color: var(--text-soft);
+  font-weight: 500;
+}
+
+.pill.ok {
+  color: var(--ok);
+  border-color: var(--ok);
+  background: transparent;
+}
+
+.status-dot {
+  inline-size: 6px;
+  block-size: 6px;
+  background: var(--ok);
+}
+
+.link {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+code {
+  border: 1px solid var(--line-strong);
+  background: var(--surface-3);
+  font-family: var(--font-mono);
+  padding: 0 4px;
+}
+
+/* --------------------------------------------------------------- surfaces --- */
+
+.card,
+.panel,
+.stat,
+.key-row,
+.platform-model-row,
+.memory-row,
+.project-item,
+.agent-skill-card,
+.connector-card,
+.settings-card,
+.dialog,
+.palette,
+.prompt-card,
+.chip,
+.empty-state,
+.auth-panel {
+  background: var(--surface) !important;
+  background-image: none !important;
+  border: 1px solid var(--line-strong);
+}
+
+.card-head,
+.panel-head {
+  border-block-end: 1px solid var(--line);
+  padding-block-end: 8px;
+}
+
+.card-head h2,
+.panel-head h2 {
+  font-size: 0.98rem;
+}
+
+.prompt-card {
+  min-block-size: 54px;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  line-height: 1.5;
+  letter-spacing: 0.02em;
+  color: var(--text-soft);
+}
+
+.prompt-card::before {
+  content: '> ';
+  color: var(--accent);
+}
+
+.prompt-card:hover {
+  background: var(--surface-3) !important;
+  border-color: var(--accent);
+  transform: none;
+  color: var(--text);
+}
+
+/* ------------------------------------------------------------------ shell --- */
+
+html,
+body {
+  block-size: 100%;
+}
+
+.shell {
+  block-size: 100dvh;
+  min-block-size: 0;
+  overflow: hidden;
+}
+
+.shell-body {
+  block-size: 100%;
+  min-block-size: 0;
+  overflow: hidden;
+}
+
+.shell-sidebar {
+  block-size: 100dvh;
+  background: var(--bg) !important;
+  background-image: none !important;
+  border-inline-end: 1px solid var(--line-strong);
+  padding: 10px 8px calc(8px + env(safe-area-inset-bottom));
+}
+
+.shell-topbar {
+  background: var(--bg);
+  border-block-end: 1px solid var(--line-strong);
+  gap: 8px;
+}
+
+.shell-title {
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  font-weight: 600;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shell-title::before {
+  content: '/// ';
+  color: var(--accent);
+  letter-spacing: 0;
+}
+
+.brand-mark {
+  inline-size: 18px;
+  block-size: 18px;
+  background: var(--accent) !important;
+  background-image: none !important;
+  outline: 1px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.brand-word {
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  font-weight: 600;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+}
+
+.shell-nav ul {
+  gap: 0;
+}
+
+.nav-item {
+  min-block-size: 38px;
+  gap: 10px;
+  padding: 7px 10px;
+  border: 1px solid transparent;
+  color: var(--text-soft);
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.nav-item:hover {
+  background: transparent;
+  border-color: var(--line-strong);
+  color: var(--text);
+}
+
+.nav-item.active {
+  background: transparent !important;
+  background-image: none !important;
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.nav-item.active .nav-icon {
+  color: var(--accent);
+}
+
+.nav-group {
+  margin-block: 14px 6px;
+  padding-inline: 10px;
+  border-block-end: 1px solid var(--line);
+  padding-block-end: 5px;
+}
+
+.nav-icon,
+.icon-button svg,
+.menu-icon {
+  stroke-width: 1.5;
+}
+
+.palette-trigger {
+  border: 1px solid var(--line-strong);
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.palette-trigger:hover {
+  background: var(--surface-2);
+  color: var(--text);
+  border-color: var(--accent);
+}
+
+.palette-trigger kbd,
+.primary kbd,
+.hero kbd {
+  border: 1px solid var(--line-strong);
+  background: transparent;
+  padding: 1px 4px;
+}
+
+.shell-main {
+  min-inline-size: 0;
+  overflow-x: clip;
+}
+
+.shell[data-variant='page'] .shell-main {
+  padding: clamp(14px, 2vw, 24px);
+}
+
+/* Revision stamp, drawn without touching the DOM. */
+.shell-sidebar-foot::after {
+  content: 'REV 2.6 · OMNIVAULT ®';
+  display: block;
+  margin-block-start: 8px;
+  font-family: var(--font-mono);
+  font-size: 0.56rem;
+  letter-spacing: 0.16em;
+  color: var(--muted);
+}
+
+.shell.collapsed .shell-sidebar-foot::after {
+  content: '2.6';
+  text-align: center;
+}
+
+.bottom-nav {
+  background: var(--bg);
+  border-block-start: 1px solid var(--line-strong);
+}
+
+.bottom-nav-item {
+  font-family: var(--font-mono);
+  font-size: 0.56rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.bottom-nav-item.active {
+  background: transparent;
+  border-block-start: 2px solid var(--accent);
+  color: var(--text);
+}
+
+.bottom-nav-item.active .nav-icon {
+  color: var(--accent);
+}
+
+.drawer-backdrop,
+.dialog-backdrop,
+.palette-backdrop {
+  background: rgba(0, 0, 0, 0.72) !important;
+  background-image: none !important;
+}
+
+/* ------------------------------------------------------------------- chat --- */
+
+.chat-main {
+  min-inline-size: 0;
+}
+
+.chat-main.dragging::after {
+  border: 1px dashed var(--accent);
+  background: var(--accent-soft);
+}
+
+.messages {
+  gap: 0;
+  padding: clamp(12px, 2vw, 22px);
+}
+
+.bubble {
+  max-inline-size: min(760px, 94%);
+  padding: 10px 12px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface) !important;
+  background-image: none !important;
+  border-end-end-radius: 0;
+  border-end-start-radius: 0;
+  font-size: 0.9rem;
+}
+
+.bubble.user {
+  border-color: var(--line-strong);
+  background: var(--surface-2) !important;
+  border-inline-start: 2px solid var(--accent);
+}
+
+.bubble.assistant {
+  border-inline-start: 2px solid var(--ok);
+}
+
+.bubble-text {
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.bubble.streaming .bubble-text::after {
+  color: var(--accent);
+}
+
+.chat-error,
+.error.app-banner {
+  border: 1px solid var(--accent);
+  background: var(--accent-soft);
+  color: var(--danger);
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.04em;
+  padding: 8px 10px;
+}
+
+.empty-state {
+  border: 1px solid var(--line-strong);
+  padding: clamp(18px, 3vw, 32px);
+  max-inline-size: 620px;
+  background: var(--surface) !important;
+}
+
+.empty-state h2 {
+  font-size: clamp(1.4rem, 3vw, 2.1rem);
+}
+
+.orb canvas,
+.hero-visual .orb {
+  filter: grayscale(1) contrast(1.3) brightness(1.08);
+}
+
+/* The orb is an instrument readout, so its plate is framed like one. */
+.auth-brand .orb,
+.empty-orb {
+  border: 1px solid var(--line-strong);
+}
+
+/* The composer becomes a terminal input band. */
+.composer {
+  background: var(--bg) !important;
+  background-image: none !important;
+  border-block-start: 1px solid var(--line-strong);
+  gap: 6px;
+}
+
+.composer-field {
+  border: 1px solid var(--line-strong);
+  background: var(--surface-input);
+  padding: 4px 4px 4px 6px;
+}
+
+.composer-field:focus-within {
+  border-color: var(--accent);
+  box-shadow: none;
+}
+
+.composer-field textarea {
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  line-height: 1.55;
+}
+
+.composer-field textarea::placeholder {
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  font-size: 0.68rem;
+}
+
+.composer-field .attach,
+.composer-row .voice,
+.composer-row .voice-inline {
+  border: 1px solid transparent;
+  background: transparent;
+}
+
+.composer-field .attach:hover,
+.composer-row .voice:hover,
+.composer-row .voice-inline:hover {
+  border-color: var(--line-strong);
+  background: transparent;
+}
+
+.voice.recording,
+.voice-inline.recording {
+  background: var(--accent) !important;
+  background-image: none !important;
+  border-color: var(--accent);
+  color: #fff;
+  animation: none;
+}
+
+.voice.armed,
+.voice-inline.armed {
+  background: var(--text) !important;
+  background-image: none !important;
+  color: var(--bg);
+}
+
+.voice-hint,
+.voice-hint.armed {
+  background: var(--bg) !important;
+  background-image: none !important;
+  border: 1px solid var(--accent);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.model-picker > summary {
+  border: 1px solid var(--line-strong);
+  padding: 3px 8px;
+}
+
+.model-picker > summary:hover {
+  border-color: var(--accent);
+}
+
+.model-options {
+  border: 1px solid var(--line-strong);
+  background: var(--surface-solid);
+}
+
+.model-option {
+  font-family: var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-size: 0.66rem;
+}
+
+.model-option.active {
+  border-inline-start: 2px solid var(--accent);
+  background: var(--surface-2);
+}
+
+/* ------------------------------------------------------------------ pages --- */
+
+.hero {
+  border: 1px solid var(--line-strong);
+  background: var(--surface) !important;
+  background-image: none !important;
+  padding: clamp(18px, 3vw, 36px);
+}
+
+.hero::after {
+  background: none !important;
+}
+
+.hero h1,
+.hero-title {
+  font-size: clamp(2rem, 5vw, 4rem);
+  letter-spacing: -0.05em;
+  line-height: 0.88;
+}
+
+.hero-lead {
+  max-inline-size: 58ch;
+  color: var(--text-soft);
+}
+
+.stat {
+  border-inline-start: 2px solid var(--line-strong);
+  padding: 12px 14px;
+}
+
+.stat-value {
+  font-family: var(--font-mono);
+  font-size: clamp(1.2rem, 2vw, 1.6rem);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.stat-note,
+.hero-status {
+  letter-spacing: 0.08em;
+}
+
+.thread-item,
+.settings-row,
+.status-list li,
+.row {
+  border: 1px solid transparent;
+}
+
+.thread-item.active {
+  background: var(--surface-2) !important;
+  background-image: none !important;
+  border-color: var(--line-strong);
+  border-inline-start: 2px solid var(--accent);
+}
+
+.thread-item:hover,
+.thread-item:focus-within {
+  background: var(--surface-2) !important;
+  background-image: none !important;
+}
+
+.thread-title {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.02em;
+}
+
+.avatar {
+  border: 1px solid var(--line-strong);
+  filter: grayscale(1);
+}
+
+.avatar.placeholder {
+  background: var(--accent) !important;
+  background-image: none !important;
+  color: #fff;
+  font-family: var(--font-mono);
+}
+
+.connector-mark {
+  background: transparent !important;
+  background-image: none !important;
+  border: 1px solid var(--accent);
+  color: var(--accent);
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+}
+
+.quota-track {
+  border: 1px solid var(--line-strong);
+  background: transparent;
+}
+
+.quota-track > span {
+  background: var(--accent) !important;
+  background-image: none !important;
+}
+
+.skeleton {
+  background: var(--surface-3) !important;
+  background-image: none !important;
+  animation: none;
+  border: 1px solid var(--line);
+}
+
+.dialog,
+.palette {
+  width: min(560px, 100%);
+  border: 1px solid var(--accent);
+}
+
+.palette {
+  width: min(640px, 100%);
+}
+
+.dialog h2,
+.palette h2 {
+  font-size: 1rem;
+  letter-spacing: 0.02em;
+}
+
+.palette-field {
+  border-block-end: 1px solid var(--line-strong);
+}
+
+/* ------------------------------------------------------------------- auth --- */
+
+/* The sign-in screen owns the viewport: brand on the left of a hard rule, the
+   access panel on the right. Nothing floats in a centred column. */
+@media (min-width: 901px) {
+  .auth {
+    max-inline-size: none;
+    margin: 0;
+    padding: 0;
+    gap: 0;
+    block-size: 100dvh;
+    min-block-size: 0;
+    grid-template-columns: minmax(0, 1.15fr) minmax(430px, 0.85fr);
+    align-items: stretch;
+  }
+
+  .auth-brand {
+    position: relative;
+    align-content: center;
+    gap: 14px;
+    min-inline-size: 0;
+    padding: clamp(32px, 4vw, 64px) clamp(28px, 4vw, 64px);
+    border-inline-end: 1px solid var(--line-strong);
+  }
+
+  .auth-brand::before {
+    content: 'OMNIVAULT / ACCESS';
+    position: absolute;
+    inset-block-start: clamp(18px, 2.4vw, 30px);
+    inset-inline-start: clamp(28px, 4vw, 64px);
+    font-family: var(--font-mono);
+    font-size: 0.58rem;
+    letter-spacing: 0.2em;
+    color: var(--muted);
+  }
+
+  .auth-brand::after {
+    content: 'PERSONAL WORKSPACE · SESSION VERIFIED SERVER-SIDE';
+    position: absolute;
+    inset-block-end: clamp(18px, 2.4vw, 30px);
+    inset-inline-start: clamp(28px, 4vw, 64px);
+    font-family: var(--font-mono);
+    font-size: 0.56rem;
+    letter-spacing: 0.16em;
+    color: var(--muted);
+  }
+
+  .auth-panel {
+    align-self: center;
+    inline-size: 100%;
+    max-inline-size: 470px;
+    margin-inline: clamp(24px, 4vw, 56px);
+  }
+}
+
+/* ----------------------------------------------------------------- mobile --- */
+
+@media (max-width: 760px) {
+  .shell {
+    block-size: 100dvh;
+  }
+
+  .shell-sidebar {
+    border-inline-end: 1px solid var(--accent);
+  }
+
+  .shell-title::before {
+    content: '// ';
+  }
+
+  .bottom-nav {
+    padding: 4px 4px calc(4px + env(safe-area-inset-bottom));
+  }
+
+  .messages {
+    padding: 12px 10px;
+  }
+
+  .bubble {
+    max-inline-size: 100%;
+  }
+
+  .composer {
+    padding: 8px 10px calc(8px + env(safe-area-inset-bottom));
+  }
+
+  .auth {
+    min-block-size: 100dvh;
+    align-content: center;
+    gap: 20px;
+    padding: max(24px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom));
+  }
+
+  .auth-brand .orb {
+    inline-size: 128px;
+    block-size: 128px;
+  }
+}

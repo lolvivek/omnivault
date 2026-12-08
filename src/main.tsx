@@ -4,6 +4,7 @@ import { App } from './App'
 import { AuthProvider } from './auth/AuthProvider'
 import { applyMotionPreference } from './lib/motion'
 import './styles.css'
+import './brutalist.css'
 
 // The motion preference is a device-level look, so it is mirrored onto <html>
 // before the first paint: the stylesheet can then shorten every transition.
