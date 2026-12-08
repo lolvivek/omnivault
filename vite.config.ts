@@ -1,6 +1,6 @@
 import { defineConfig, loadEnv, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
-import { handleRequest, type ApiEnv } from './worker/app'
+import { handleRequest, readApiEnv, type ApiEnv } from './worker/app'
 
 /**
  * Runs the real API handler (worker/app.ts) inside the Vite dev server so that
@@ -116,29 +116,15 @@ function contentSecurityPolicy(supabaseUrl?: string): Plugin {
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
 
-  // The anon/publishable key is safe for both the browser and the server: it is
-  // not a secret and it never bypasses Row Level Security. No service-role key
-  // is read anywhere in this project.
-  const apiEnv: ApiEnv = {
+  // One reader for the server variables, shared with the Vercel edge function,
+  // so a new variable is added in one place instead of two.
+  const apiEnv: ApiEnv = readApiEnv({
+    ...env,
     SUPABASE_URL: env.SUPABASE_URL ?? env.VITE_SUPABASE_URL,
     SUPABASE_ANON_KEY: env.SUPABASE_ANON_KEY ?? env.VITE_SUPABASE_ANON_KEY,
-    // Server-only: Vite exposes only VITE_-prefixed variables to the browser.
-    OPENAI_API_KEY: env.OPENAI_API_KEY,
-    OPENAI_BASE_URL: env.OPENAI_BASE_URL,
-    CHAT_MODEL: env.CHAT_MODEL,
-    // Server-only: encrypts keys users save in Model provider, and the
-    // provider tokens saved by Storage.
-    AI_KEY_ENCRYPTION_SECRET: env.AI_KEY_ENCRYPTION_SECRET,
-    // Storage provider OAuth apps. Never exposed to the browser: Vite only
-    // inlines VITE_-prefixed variables, and none of these are prefixed.
+    // Storage OAuth callbacks need an origin; loopback is the dev default.
     APP_ORIGIN: env.APP_ORIGIN ?? 'http://127.0.0.1:5173',
-    GOOGLE_CLIENT_ID: env.GOOGLE_CLIENT_ID,
-    GOOGLE_CLIENT_SECRET: env.GOOGLE_CLIENT_SECRET,
-    DROPBOX_CLIENT_ID: env.DROPBOX_CLIENT_ID,
-    DROPBOX_CLIENT_SECRET: env.DROPBOX_CLIENT_SECRET,
-    ONEDRIVE_CLIENT_ID: env.ONEDRIVE_CLIENT_ID,
-    ONEDRIVE_CLIENT_SECRET: env.ONEDRIVE_CLIENT_SECRET,
-  }
+  })
 
   return {
     plugins: [react(), devApi(apiEnv), contentSecurityPolicy(env.VITE_SUPABASE_URL ?? env.SUPABASE_URL)],

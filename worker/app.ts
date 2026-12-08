@@ -105,6 +105,44 @@ export interface ApiEnv {
   ONEDRIVE_CLIENT_SECRET?: string
 }
 
+/**
+ * The one list of server environment variables, and the only reader of them.
+ *
+ * The Vite dev server and the Vercel edge function each have a process
+ * environment of their own, so this list used to be written out twice and
+ * drifted: APP_ORIGIN was set locally and missing in production, which broke
+ * every storage callback. Both entry points call `readApiEnv` now, and the
+ * check below stops the typecheck when `ApiEnv` gains a key this list lacks.
+ */
+const API_ENV_KEYS = [
+  'SUPABASE_URL',
+  'SUPABASE_ANON_KEY',
+  'OPENAI_API_KEY',
+  'OPENAI_BASE_URL',
+  'CHAT_MODEL',
+  'AI_KEY_ENCRYPTION_SECRET',
+  'APP_ORIGIN',
+  'GOOGLE_CLIENT_ID',
+  'GOOGLE_CLIENT_SECRET',
+  'DROPBOX_CLIENT_ID',
+  'DROPBOX_CLIENT_SECRET',
+  'ONEDRIVE_CLIENT_ID',
+  'ONEDRIVE_CLIENT_SECRET',
+] as const satisfies readonly (keyof ApiEnv)[]
+
+type MissingApiEnvKey = Exclude<keyof ApiEnv, (typeof API_ENV_KEYS)[number]>
+
+/** Compiles only while every key of ApiEnv is in API_ENV_KEYS. */
+export const API_ENV_KEYS_ARE_COMPLETE: [MissingApiEnvKey] extends [never]
+  ? true
+  : ['Add this key to API_ENV_KEYS', MissingApiEnvKey] = true
+
+export function readApiEnv(source: Record<string, string | undefined>): ApiEnv {
+  const env: Record<string, string | undefined> = {}
+  for (const key of API_ENV_KEYS) env[key] = source[key]
+  return env as ApiEnv
+}
+
 type ConfiguredEnv = {
   SUPABASE_URL: string
   SUPABASE_ANON_KEY: string
@@ -1012,7 +1050,7 @@ async function disconnectKaggle(env: ConfiguredEnv, token: string, user: Verifie
 //
 // A saved memory is a text snapshot of one file the user shared from Drive or
 // Dropbox. The chat reads these rows and puts them in the system prompt, so the
-// text really is available to every reply — no mounted drive, no token vault.
+// text really is available to every reply. No mounted drive, no token vault.
 // ---------------------------------------------------------------------------
 
 const MEMORY_COLUMNS = 'id,source,name,preview,char_count,created_at'
@@ -1084,7 +1122,7 @@ async function addMemory(
   )) as Array<{ id: string }>
   if (existing.length >= MAX_MEMORIES) {
     return json(
-      { error: 'too_many_memories', message: `Remove a file first — ${MAX_MEMORIES} is the limit.` },
+      { error: 'too_many_memories', message: `Remove a file first. ${MAX_MEMORIES} is the limit.` },
       400,
     )
   }
