@@ -1,0 +1,15 @@
+# Every text file is stored and checked out with LF. A Windows checkout used to
+# arrive as CRLF, so `bun run format:check` failed on files nobody had edited,
+# and the fix looked like reformatting unrelated work. Sass and shell files are
+# named explicitly because they are the ones most often shipped with CRLF.
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.webp binary
+*.woff binary
+*.woff2 binary
+*.pdf binary
