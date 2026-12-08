@@ -207,7 +207,7 @@ export function ModelKeysPage() {
                   {checks[key.id] ? (
                     <span className={checks[key.id].ok ? 'success smaller' : 'error smaller'} role="status">
                       {checks[key.id].ok
-                        ? `Connected — ${checks[key.id].model} answered in ${checks[key.id].latencyMs} ms.`
+                        ? `Connected. ${checks[key.id].model} answered in ${checks[key.id].latencyMs} ms.`
                         : checks[key.id].message}
                     </span>
                   ) : null}

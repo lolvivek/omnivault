@@ -3,7 +3,7 @@ import { AccountMenu } from './AccountMenu'
 
 /**
  * Shared top bar for the settings pages. Back is one history step, so it returns
- * to the settings dialog the page was opened from — not straight to the chat.
+ * to the settings dialog the page was opened from, not straight to the chat.
  */
 export function SettingsHeader({ title }: { title: string }) {
   return (

@@ -53,7 +53,7 @@ function messageOf(cause: unknown, fallback: string): string {
 
 /**
  * Tasks are the agent's durable record: each one keeps its own status, step and
- * log. They advance when this page (or a retry) asks them to — the banner says
+ * log. They advance when this page (or a retry) asks them to. The banner says
  * so, because this deployment has no background queue.
  */
 export function TasksPage() {
@@ -237,7 +237,7 @@ export function TasksPage() {
               >
                 {LEVELS.map((value) => (
                   <option key={value} value={value}>
-                    {value} — {PERMISSION_LABELS[value]}
+                    {value} · {PERMISSION_LABELS[value]}
                   </option>
                 ))}
               </select>

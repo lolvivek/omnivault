@@ -137,7 +137,7 @@ export class ProviderError extends Error {
 
 /**
  * The request reached the provider but no answer came back in time. Kept apart
- * from ProviderError because there is no status to report — a caller that
+ * from ProviderError because there is no status to report. A caller that
  * showed "the provider responded" here would be wrong.
  */
 export class ProviderTimeoutError extends Error {

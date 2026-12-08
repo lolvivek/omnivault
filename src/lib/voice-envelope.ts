@@ -8,8 +8,8 @@
  * graph. What the browser does report is the real progress of the utterance:
  * `onstart`, `onboundary` (one event per spoken word or sentence, with its
  * character offset) and `onend`. Those events arrive at speech pace, so this
- * envelope — pulse on each event, exponential decay between them — follows the
- * actual output, and it falls silent the moment speech stops.
+ * envelope follows the actual output: one pulse per event, exponential decay
+ * between them, and silence the moment speech stops.
  *
  * Dictation is measured the same way from recognition results, which fire as the
  * recogniser hears each word.

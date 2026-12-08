@@ -55,5 +55,5 @@ export function summariseCall(tool: string, args: Record<string, unknown>): stri
             : 'object'
     return `${key}: ${text}`
   })
-  return `Run ${tool} — ${parts.join(', ')}`
+  return `Run ${tool} · ${parts.join(', ')}`
 }

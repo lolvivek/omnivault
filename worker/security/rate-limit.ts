@@ -4,7 +4,7 @@
  * Scope, stated plainly: this lives in the Worker isolate's memory. It stops one
  * client from hammering a provider through a single instance, which is the
  * failure that actually costs a user their API quota. It is not a global
- * limiter — a second isolate has its own windows — so it complements provider
+ * limiter. A second isolate has its own windows, so it complements provider
  * rate-limit handling rather than replacing it.
  */
 

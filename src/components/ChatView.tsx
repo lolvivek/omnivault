@@ -74,7 +74,7 @@ function speechRecognition(): SpeechRecognitionConstructor | null {
 /** How far a held mic must travel up before the release locks voice mode. */
 const SWIPE_UP_PIXELS = 70
 
-/** Real starting points, filled into the composer — nothing is sent for you. */
+/** Real starting points, filled into the composer. Nothing is sent for you. */
 const SUGGESTIONS = [
   'Summarise what is in my memory files.',
   'Draft a plan for a project I describe.',

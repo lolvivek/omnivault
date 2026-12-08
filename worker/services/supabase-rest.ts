@@ -3,7 +3,7 @@
  *
  * Row Level Security is only in force when the request carries the user's own
  * access token, so this helper exists to make that the only way to reach the
- * database — there is no service-role path anywhere in this project.
+ * database. There is no service-role path anywhere in this project.
  */
 
 export class PostgrestError extends Error {
@@ -77,7 +77,7 @@ function constraintName(message: string, details: string): string | null {
 
 /**
  * Names what the database refused. A constraint violation used to arrive as
- * "The database rejected the request", which told nobody anything — a provider
+ * "The database rejected the request", which told nobody anything. A provider
  * missing from a CHECK constraint looked exactly like a broken key. Only the
  * SQLSTATE and a sentence derived from it are used; the raw PostgREST body is
  * never forwarded, because it can quote the row that was being written.
@@ -152,7 +152,7 @@ export function describePostgrestFailure(status: number, detail: string): Postgr
 }
 
 /**
- * True when PostgREST says a table is not in its schema cache — that is, a
+ * True when PostgREST says a table is not in its schema cache, that is, a
  * migration has not been run yet. Callers answer with an explicit
  * `schemaReady: false` rather than a generic database error, so the UI can say
  * what is actually missing.

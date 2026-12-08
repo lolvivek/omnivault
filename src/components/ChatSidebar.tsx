@@ -17,7 +17,7 @@ interface ChatSidebarProps {
 /**
  * The workspace rail: new chat, a real filter over this account's threads, the
  * project filter, and the history list. It lives inside the shell's sidebar at
- * every width — on a phone the sidebar itself slides in — so there is only one
+ * every width. On a phone the sidebar itself slides in, so there is only one
  * copy of every control and one `id` per input.
  */
 export function ChatSidebar({

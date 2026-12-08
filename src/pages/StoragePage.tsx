@@ -475,7 +475,7 @@ export function StoragePage() {
           <h1>All your clouds, one explorer</h1>
           <p className="muted">
             OmniVault reads and manages files where they already live. Your bytes stay in Google Drive,
-            Dropbox and OneDrive — only account metadata is kept here.
+            Dropbox and OneDrive. Only account metadata is kept here.
           </p>
         </section>
 
@@ -840,8 +840,8 @@ export function StoragePage() {
             <div>
               <h2>Transfers</h2>
               <p className="muted smaller">
-                Copies are verified before anything is deleted. A transfer runs while this request is open —
-                there is no background queue in this deployment.
+                Copies are verified before anything is deleted. A transfer runs while this request is open.
+                There is no background queue in this deployment.
               </p>
             </div>
             <button type="button" className="ghost" onClick={() => void loadTransfers()}>
@@ -915,7 +915,7 @@ export function StoragePage() {
                   .filter((account) => account.id !== transferFor.accountId)
                   .map((account) => (
                     <option key={account.id} value={account.id}>
-                      {storageProviderLabel(account.provider)} — {accountLabel(account)}
+                      {storageProviderLabel(account.provider)} · {accountLabel(account)}
                     </option>
                   ))}
               </select>

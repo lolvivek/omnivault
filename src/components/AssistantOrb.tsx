@@ -122,9 +122,9 @@ const SPEED: Record<OrbState, number> = {
  *
  * Why canvas and not the supplied PNG sequence: the pack's 24 frames are
  * 512 × 512 stills, so playing them needs ~6 MB decoded and gives a 4 s loop
- * that cannot react to anything. This draws the same reference shape — glossy
- * dark sphere, cyan rim crescent, blue→violet ribbons, violet bloom low right —
- * at any size, on the GPU compositor, with the amplitude and state folded into
+ * that cannot react to anything. This draws the same reference shape at any
+ * size, on the GPU compositor: glossy dark sphere, cyan rim crescent,
+ * blue→violet ribbons, violet bloom low right. Amplitude and state fold into
  * the geometry. Nothing is regenerated per React render: props are mirrored
  * into refs and read inside one requestAnimationFrame loop.
  */
@@ -311,7 +311,7 @@ export function AssistantOrb({
       ctx.stroke()
 
       if (stateRef.current === 'error') {
-        // Muted surface, one restrained amber indicator — no flashing.
+        // Muted surface, one restrained amber indicator, no flashing.
         ctx.globalCompositeOperation = 'source-over'
         ctx.fillStyle = 'rgba(10, 10, 12, 0.42)'
         ctx.fillRect(cx - radius, cy - radius, radius * 2, radius * 2)

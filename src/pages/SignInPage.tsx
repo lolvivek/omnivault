@@ -16,8 +16,8 @@ export function SignInPage() {
         <p className="eyebrow">OmniVault</p>
         <h1>One quiet place for your AI work.</h1>
         <p className="auth-tagline">
-          Your assistant, the models you connect, the files it may read and the compute you already own —
-          together, on every screen you use.
+          Your assistant, the models you connect, the files it may read and the compute you already own, on
+          every screen you use.
         </p>
         <ul className="auth-points">
           <li>Replies from the model key you add</li>

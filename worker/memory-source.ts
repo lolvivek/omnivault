@@ -3,8 +3,8 @@
  *
  * There is no OAuth handshake here: the user pastes a link that is already
  * public ("anyone with the link"), and the Worker downloads the text once. That
- * keeps the page honest — what is saved is a real copy of the file, and the
- * assistant can quote it — without pretending a drive is mounted.
+ * keeps the page honest: what is saved is a real copy of the file, and the
+ * assistant can quote it, without pretending a drive is mounted.
  *
  * Only Google Drive, Google Docs and Dropbox links are accepted. The host is
  * checked against an allowlist before any request is made, so the Worker cannot
@@ -46,7 +46,7 @@ const DOWNLOAD_HOST_SUFFIXES = ['googleusercontent.com', 'dropboxusercontent.com
 /**
  * Where the download actually landed. A provider link redirects to a content
  * host, and a redirect must never carry the Worker to an address the link
- * allowlist would have refused — otherwise the endpoint becomes a proxy for
+ * allowlist would have refused. Otherwise the endpoint becomes a proxy for
  * whatever the far end chooses to answer with.
  */
 function isAllowedDownloadHost(rawUrl: string): boolean {

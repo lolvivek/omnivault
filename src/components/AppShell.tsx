@@ -91,8 +91,8 @@ interface AppShellProps {
  * (desktop), a compact rail (tablet), a top bar plus bottom navigation and an
  * off-canvas sidebar (phone), and the command palette on ⌘K / Ctrl K.
  *
- * There is one navigation DOM tree at every width — the sidebar itself becomes
- * the drawer on phones — so no id or control is ever duplicated.
+ * There is one navigation DOM tree at every width. The sidebar itself becomes
+ * the drawer on phones, so no id or control is ever duplicated.
  */
 export function AppShell({ title, variant = 'page', back, actions, sidebarSlot, children }: AppShellProps) {
   const route = useRoute()

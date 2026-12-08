@@ -50,7 +50,7 @@ describe('stepBudget', () => {
 describe('summariseCall', () => {
   it('names the tool and its arguments', () => {
     expect(summariseCall('save_memory', { title: 'Colour', importance: 3 })).toBe(
-      'Run save_memory — title: Colour, importance: 3',
+      'Run save_memory · title: Colour, importance: 3',
     )
   })
 
@@ -65,6 +65,6 @@ describe('summariseCall', () => {
   })
 
   it('summarises arrays and objects without expanding them', () => {
-    expect(summariseCall('t', { ids: [1, 2, 3], meta: { a: 1 } })).toBe('Run t — ids: 3 items, meta: object')
+    expect(summariseCall('t', { ids: [1, 2, 3], meta: { a: 1 } })).toBe('Run t · ids: 3 items, meta: object')
   })
 })

@@ -127,7 +127,7 @@ export function HomePage() {
               {name}
             </h2>
             <p className="hero-lead">
-              Your assistant, your models, your files and your compute — in one quiet place. Start a
+              Your assistant, your models, your files and your compute, all in one quiet place. Start a
               conversation, or press <kbd>⌘K</kbd> to go anywhere.
             </p>
             <div className="hero-actions">
@@ -144,7 +144,7 @@ export function HomePage() {
                 ? 'Checking your connections…'
                 : activeModel
                   ? `${activeLabel} · ${activeModel}`
-                  : 'No model is connected yet — add a key to start replies.'}
+                  : 'No model is connected yet. Add a key to start replies.'}
             </p>
           </div>
           <div className="hero-visual">

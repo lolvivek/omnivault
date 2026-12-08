@@ -238,7 +238,7 @@ export const oneDriveProvider: StorageProvider = {
    * Graph's own copy endpoint is asynchronous: it answers 202 and finishes
    * later, which makes "the copy exists" impossible to assert in the request
    * that asked for it. A streamed copy keeps the operation verifiable, at the
-   * cost of moving the bytes through here — acceptable at the 32 MiB ceiling.
+   * cost of moving the bytes through here, acceptable at the 32 MiB ceiling.
    */
   async copyFile(ctx, fileId, parentId): Promise<RemoteFile> {
     const source = await this.downloadFile(ctx, fileId)

@@ -10,8 +10,8 @@ import { useEffect, useState } from 'react'
  *   #/settings/models         model keys page
  *   #/settings/memory         memory page
  *
- * Every move is a real history entry, so the browser's Back button — and the
- * ← Back button on a settings page — returns one layer at a time instead of
+ * Every move is a real history entry, so the browser's Back button and the
+ * ← Back button on a settings page return one layer at a time instead of
  * jumping straight to the chat.
  */
 
@@ -54,7 +54,7 @@ export function replaceRoute(hash: string): void {
 }
 
 /**
- * Replaces the entry and always announces it — used after an OAuth callback,
+ * Replaces the entry and always announces it. Used after an OAuth callback,
  * where the address bar and the router can otherwise disagree.
  */
 export function resetRoute(hash: string): void {

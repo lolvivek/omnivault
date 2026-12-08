@@ -3,7 +3,7 @@
  *
  * Every tool is a real database operation executed with the caller's token, so
  * Row Level Security applies to each one: a tool cannot reach another account's
- * rows even if the model asks for them. Nothing in this file simulates work —
+ * rows even if the model asks for them. Nothing in this file simulates work:
  * a tool either changes or reads the database and reports what happened.
  */
 

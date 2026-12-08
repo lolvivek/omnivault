@@ -12,7 +12,7 @@ import { navigate } from '../lib/route'
 /**
  * The notification centre. Everything here comes from the server's
  * `notification_events` rows, which are written when something actually
- * happened, so an empty bell means nothing happened — not that a widget failed
+ * happened, so an empty bell means nothing happened, not that a widget failed
  * to load.
  */
 export function NotificationBell() {
@@ -43,7 +43,7 @@ export function NotificationBell() {
   }, [load])
 
   // Refresh when the window regains focus, which is when a finished task is
-  // most likely to be waiting — cheaper and quieter than a polling loop.
+  // most likely to be waiting. It is cheaper and quieter than a polling loop.
   useEffect(() => {
     const onFocus = () => void load()
     window.addEventListener('focus', onFocus)

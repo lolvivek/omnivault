@@ -25,7 +25,7 @@ const ROOT = ''
 /**
  * Dropbox addresses everything by path, not by id: `list_folder` takes a path
  * and returns paths. The unified id for a Dropbox entry is therefore its
- * `path_lower`, which is stable until the entry is renamed or moved — and every
+ * `path_lower`, which is stable until the entry is renamed or moved, and every
  * rename or move returns the new path, so the explorer refreshes correctly.
  */
 interface DropboxEntry {

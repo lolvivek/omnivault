@@ -2,7 +2,7 @@
  * The unified storage API.
  *
  * Every route here takes the caller's own access token and reads the connection
- * row through PostgREST, so Row Level Security — not the URL — decides whose
+ * row through PostgREST, so Row Level Security, not the URL, decides whose
  * account a file id belongs to. A client-supplied account id is never trusted
  * on its own: the row is looked up by `(id, user_id)`.
  */

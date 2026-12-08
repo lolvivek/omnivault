@@ -24,7 +24,7 @@ interface Command {
 
 /**
  * Ctrl/Cmd + K. Every entry navigates to a real screen or changes a real
- * preference — there are no decorative actions.
+ * preference. There are no decorative actions.
  */
 export function CommandPalette() {
   const [open, setOpen] = useState(false)

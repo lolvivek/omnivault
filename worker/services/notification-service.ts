@@ -2,8 +2,8 @@
  * Writes one in-app notification.
  *
  * Best effort on purpose: a notification failing must never fail the task that
- * produced it, and the title/body are written by code here — never by model
- * output — so a notification can not be used to inject anything into the UI.
+ * produced it, and the title/body are written by code here, never by model
+ * output, so a notification can not be used to inject anything into the UI.
  */
 
 import type { NotificationKind } from '../../shared/agent-types'

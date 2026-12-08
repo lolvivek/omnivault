@@ -5,7 +5,7 @@ import { handleRequest, type ApiEnv } from '../app'
  * Dispatch-level checks. These prove two things the pages depend on:
  *   1. every storage route is actually registered in the router (a missing
  *      branch answers 404, which is how the deployed build failed once);
- *   2. none of them can be reached without a verified session — including the
+ *   2. none of them can be reached without a verified session, including the
  *      OAuth callback, which must never exchange a code anonymously.
  *
  * They do not touch the database: a request without a token is rejected before

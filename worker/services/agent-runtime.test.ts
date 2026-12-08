@@ -268,7 +268,7 @@ describe('runAgentTask', () => {
       tool: 'save_memory',
       args: { title: 'Favourite colour', body: 'Blue', category: 'preference' },
       risk: 'write' as const,
-      summary: 'Run save_memory — title: Favourite colour',
+      summary: 'Run save_memory · title: Favourite colour',
     }
     const harness = install({
       replies: [text('Saved it.')],

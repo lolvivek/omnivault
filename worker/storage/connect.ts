@@ -3,8 +3,8 @@ import { providerFor } from './manager'
 import type { ProviderIdentity, ProviderUsage } from './types'
 
 /**
- * Reads who the new connection belongs to — and the quota, when the provider
- * reports one — in a single step after the token exchange.
+ * Reads who the new connection belongs to, and the quota, when the provider
+ * reports one, in a single step after the token exchange.
  *
  * A failure here fails the connection: storing a token whose account identity
  * is unknown would leave the user with a connection they cannot recognise.
