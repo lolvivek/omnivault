@@ -1605,6 +1605,22 @@ async function sendChatMessage(
     throw cause
   }
 
+  // A 200 is not proof of a reply. A custom base URL that is missing its API
+  // prefix answers with an HTML page, which the SSE reader would silently turn
+  // into an empty message.
+  const contentType = completion.headers.get('content-type') ?? ''
+  if (!contentType.toLowerCase().includes('text/event-stream')) {
+    await completion.body?.cancel().catch(() => undefined)
+    return json(
+      {
+        error: 'model_bad_response',
+        message:
+          'The model endpoint answered, but not with a text stream. A custom base URL usually needs the API prefix from its documentation, for example https://example.com/v1.',
+      },
+      502,
+    )
+  }
+
   if (!completion.body) return json({ error: 'model_error', message: 'No response stream.' }, 502)
 
   const encoder = new TextEncoder()
@@ -1629,6 +1645,16 @@ async function sendChatMessage(
           text += delta
           emit({ type: 'delta', text: delta })
           if (text.length >= MAX_REPLY_LENGTH) break
+        }
+
+        // Saving "" here would look like a reply that never arrived.
+        if (text.trim().length === 0) {
+          emit({
+            type: 'error',
+            message:
+              'The model endpoint returned no text. Check the model name and the base URL saved with this key.',
+          })
+          return
         }
 
         const saved = (await rest(env, token, 'chat_messages', {

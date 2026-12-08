@@ -86,6 +86,8 @@ let attachments: StubAttachment[] = []
 let providerKeys: StubProviderKey[] = []
 let memories: StubMemory[] = []
 let clock = 0
+/** What the stand-in model endpoint answers with. */
+let providerMode: 'sse' | 'empty' | 'page' = 'sse'
 
 function nowIso(): string {
   clock += 1
@@ -163,7 +165,16 @@ async function supabaseStub(req: IncomingMessage, res: ServerResponse): Promise<
   }
 
   if (url.pathname === '/model/chat/completions') {
+    if (providerMode === 'page') {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
+      res.end('<!DOCTYPE html><title>Page Not Found</title>')
+      return
+    }
     res.writeHead(200, { 'Content-Type': 'text/event-stream' })
+    if (providerMode === 'empty') {
+      res.end('data: [DONE]\n\n')
+      return
+    }
     res.write('data: {"choices":[{"delta":{"content":"Hi"}}]}\n\n')
     res.write('data: {"choices":[{"delta":{"content":" there"}}]}\n\n')
     res.write('data: [DONE]\n\n')
@@ -459,6 +470,7 @@ beforeEach(() => {
   attachments = []
   providerKeys = []
   memories = []
+  providerMode = 'sse'
   clock = 0
 })
 
@@ -820,6 +832,38 @@ describe('chat', () => {
     await response.text()
     expect(attachments).toHaveLength(1)
     expect(attachments[0]?.storage_path).toBe(`${USER_ID}/batch/notes.md`)
+  })
+
+  it('answers 502 when the endpoint returns a page instead of a stream', async () => {
+    const accessToken = await token()
+    const threadId = await newThread(accessToken)
+    providerMode = 'page'
+
+    const response = await authed(accessToken, `/api/chat/threads/${threadId}/messages`, {
+      method: 'POST',
+      body: JSON.stringify({ content: 'Hello' }),
+    })
+
+    // A wrong custom base URL answers 200 with an HTML page; it must not become
+    // a saved, empty reply that looks like the assistant never answered.
+    expect(response.status).toBe(502)
+    expect(await response.json()).toMatchObject({ error: 'model_bad_response' })
+    expect(messages.filter((row) => row.role === 'assistant')).toHaveLength(0)
+  })
+
+  it('reports an empty stream instead of saving a blank assistant turn', async () => {
+    const accessToken = await token()
+    const threadId = await newThread(accessToken)
+    providerMode = 'empty'
+
+    const response = await authed(accessToken, `/api/chat/threads/${threadId}/messages`, {
+      method: 'POST',
+      body: JSON.stringify({ content: 'Hello' }),
+    })
+
+    expect(response.status).toBe(200)
+    expect(await response.text()).toContain('"type":"error"')
+    expect(messages.filter((row) => row.role === 'assistant')).toHaveLength(0)
   })
 
   it('answers 503 instead of a broken stream when no model key is configured', async () => {

@@ -277,4 +277,21 @@ describe('streamDeltas', () => {
     for await (const delta of streamDeltas(body, 'anthropic')) parts.push(delta)
     expect(parts).toEqual([])
   })
+
+  it('reads frames that end in CRLF, even across a chunk boundary', async () => {
+    // Gateways built on a Node server commonly send \r\n. Splitting the pairs
+    // between two chunks is what a real socket does under load.
+    const encoder = new TextEncoder()
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(encoder.encode('data: {"choices":[{"delta":{"content":"Hel"}}]}\r'))
+        controller.enqueue(encoder.encode('\n\r\ndata: {"choices":[{"delta":{"content":"lo"}}]}\r\n\r\ndata: [DONE]\r\n\r\n'))
+        controller.close()
+      },
+    })
+
+    const parts: string[] = []
+    for await (const delta of streamDeltas(body)) parts.push(delta)
+    expect(parts.join('')).toBe('Hello')
+  })
 })

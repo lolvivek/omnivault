@@ -434,6 +434,9 @@ async function openAnthropicCompletion(
   return response
 }
 
+/** SSE allows CRLF, LF or a bare CR; a single boundary check needs them equal. */
+const LINE_ENDINGS = /\r\n?/g
+
 /** Reads the provider's SSE frames and yields only the text deltas. */
 export async function* streamDeltas(
   body: ReadableStream<Uint8Array>,
@@ -448,7 +451,7 @@ export async function* streamDeltas(
       const { done, value } = await reader.read()
       if (done) break
 
-      buffer += decoder.decode(value, { stream: true })
+      buffer += decoder.decode(value, { stream: true }).replace(LINE_ENDINGS, '\n')
 
       let boundary = buffer.indexOf('\n\n')
       while (boundary !== -1) {
