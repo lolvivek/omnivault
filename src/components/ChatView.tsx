@@ -515,13 +515,14 @@ export function ChatView({
           </article>
         ))}
 
-        {streamText !== null ? (
+        {streamText ? (
           <article className="bubble assistant streaming">
-            <p className="bubble-text">{streamText.length > 0 ? streamText : '…'}</p>
+            <p className="bubble-text">{streamText}</p>
           </article>
         ) : null}
 
-        {sending && streamText === null ? (
+        {/* Sending clears streamText to '', so empty also means no token yet. */}
+        {sending && !streamText ? (
           <article className="bubble assistant thinking">
             <p className="muted small">Thinking…</p>
           </article>
