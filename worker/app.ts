@@ -1505,13 +1505,29 @@ async function sendChatMessage(
   const attachments = parsed.attachments
   if (content.length === 0 && attachments.length === 0) return json({ error: 'empty_message' }, 400)
 
+  // The wait a person feels ends at the first token. Every step before it is
+  // timed, and `phase` returns the milliseconds since the last call.
+  const startedAt = performance.now()
+  let checkpoint = startedAt
+  const phase = (): number => {
+    const now = performance.now()
+    const elapsed = Math.round(now - checkpoint)
+    checkpoint = now
+    return elapsed
+  }
+
   // A key the user saved in Model provider wins over the server key; it is
   // decrypted only here, on the server, and never written to a response.
-  const savedRows = (await rest(
-    env,
-    token,
-    `user_ai_keys?user_id=eq.${encodeURIComponent(user.id)}&is_active=eq.true&select=${PROVIDER_KEY_COLUMNS}&limit=1`,
-  )) as StoredProviderRow[]
+  // The key and the thread are independent reads, so they run together.
+  const [savedRows, thread] = (await Promise.all([
+    rest(
+      env,
+      token,
+      `user_ai_keys?user_id=eq.${encodeURIComponent(user.id)}&is_active=eq.true&select=${PROVIDER_KEY_COLUMNS}&limit=1`,
+    ),
+    findThread(env, token, threadId),
+  ])) as [StoredProviderRow[], ChatThread | null]
+  const lookupMs = phase()
   const saved = savedRows[0]
 
   let storedKey: StoredProvider | undefined
@@ -1566,7 +1582,6 @@ async function sendChatMessage(
     )
   }
 
-  const thread = await findThread(env, token, threadId)
   if (!thread) return threadNotFound()
 
   const inserted = (await rest(env, token, 'chat_messages', {
@@ -1594,34 +1609,43 @@ async function sendChatMessage(
       headers: { Prefer: 'return=representation' },
     })
   }
+  const insertMs = phase()
 
-  let completion: Response
-  try {
-    const turns = await buildTurns(env, token, threadId)
-    // Memory is additive: if the table is missing or unreadable, the chat still runs.
-    const memory = await memoryForPrompt(env, token, user).catch(() => '')
-    // Facts the account chose to keep sit in front of the file snapshots.
-    const structured = await structuredMemoryForPrompt(env, token, user).catch(() => '')
-    const combinedMemory = [structured, memory].filter((part) => part.length > 0).join('\n\n')
-    let projectInstructions = ''
-    if (thread.project_id) {
-      const projectRows = (await rest(
+  // The turns, both memory blocks and the project brief do not depend on each
+  // other, so they are read together instead of one after another.
+  const projectInstructions = thread.project_id
+    ? rest(
         env,
         token,
         `projects?id=eq.${encodeURIComponent(thread.project_id)}&user_id=eq.${encodeURIComponent(user.id)}&select=instructions&limit=1`,
-      )) as Array<{ instructions: string }>
-      projectInstructions = projectRows[0]?.instructions ?? ''
-    }
+      ).then((rows) => (rows as Array<{ instructions: string }>)[0]?.instructions ?? '')
+    : Promise.resolve('')
+
+  let contextMs = 0
+  let modelMs = 0
+  let completion: Response
+  try {
+    const [turns, memory, structured, projectBrief] = await Promise.all([
+      buildTurns(env, token, threadId),
+      // Memory is additive: if the table is missing or unreadable, the chat still runs.
+      memoryForPrompt(env, token, user).catch(() => ''),
+      structuredMemoryForPrompt(env, token, user).catch(() => ''),
+      projectInstructions,
+    ])
+    contextMs = phase()
+    // Facts the account chose to keep sit in front of the file snapshots.
+    const combinedMemory = [structured, memory].filter((part) => part.length > 0).join('\n\n')
     completion = await openCompletion(
       provider,
       buildChatMessages(
         turns,
         combinedMemory,
-        projectInstructions,
+        projectBrief,
         skill?.instructions,
         agentAccessInstructions(accessLevel),
       ),
     )
+    modelMs = phase()
   } catch (cause) {
     if (cause instanceof ProviderTimeoutError) {
       return json(
@@ -1677,9 +1701,17 @@ async function sendChatMessage(
       }
 
       let text = ''
+      let firstToken = true
 
       try {
         for await (const delta of streamDeltas(completion.body as ReadableStream<Uint8Array>, provider.api)) {
+          if (firstToken) {
+            firstToken = false
+            console.info(
+              `chat first token after ${Math.round(performance.now() - startedAt)} ms ` +
+                `(lookup ${lookupMs}, insert ${insertMs}, context ${contextMs}, model ${modelMs})`,
+            )
+          }
           text += delta
           emit({ type: 'delta', text: delta })
           if (text.length >= MAX_REPLY_LENGTH) break
@@ -1728,7 +1760,8 @@ async function sendChatMessage(
     },
   })
 
-  return new Response(stream, { headers: sseHeaders() })
+  const timing = `lookup;dur=${lookupMs}, insert;dur=${insertMs}, context;dur=${contextMs}, model;dur=${modelMs}`
+  return new Response(stream, { headers: { ...sseHeaders(), 'Server-Timing': timing } })
 }
 
 const CHAT_ROUTE = /^\/api\/chat\/threads\/([0-9a-fA-F-]{36})(\/messages)?$/
